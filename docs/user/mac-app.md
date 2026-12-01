@@ -27,8 +27,19 @@ it being recorded, and it never joins the call.
 
 When another app has been using the microphone for a few seconds, Avanzel asks whether to take notes
 on the call, with **Take notes** and **Not now**. You can turn this off in Settings → General, with
-**Offer notes when a call starts**. Avanzel doesn't read calendar titles or tell the other side's
-voices apart.
+**Offer notes when a call starts**. Avanzel doesn't read calendar titles.
+
+**Remember voices** (Settings → General, off until you turn it on) puts a name on the other person.
+After a call, Avanzel compares up to 30 seconds of their speech with the voices it knows, on this
+Mac. The first time it uses the voice model, it downloads it (about 30 MB). A voice it knows puts
+their name in the notes in place of "Them". A new voice is written as "Unknown speaker", and Library
+asks who was on that call. You name them once, and later calls know them; *Forget this voice* drops
+it instead. It names only one-to-one calls: when several people speak on the other side, the notes
+keep "Them".
+
+Voices are biometric data, so they never go into your library. They are kept in Avanzel's own
+folder on this Mac (`voices.json`), readable only by your account. A voice nobody named is forgotten
+after a month, and turning **Remember voices** off forgets every voice.
 
 ## Dictating into any app
 
