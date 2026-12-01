@@ -533,11 +533,6 @@ export interface AppSettings {
   /** Avanzel notices an app other than itself using the microphone and offers call notes (main/call-offer.ts). On until the person turns it off. */
   offerCallNotes: boolean;
   /**
-   * "Remember voices": after a call, the other side's voice is compared with the voices kept on this Mac (main/call-voices.ts), and the
-   * notes name the person once the owner has named the voice. Off until the person turns it on; turning it off forgets every voice.
-   */
-  rememberVoices: boolean;
-  /**
    * "Let your other agents use this library": while on, `Avanzel --mcp` (main/mcp-mode.ts) lets the owner's other agents read the
    * library and leave notes in its inbox. Off until the person turns it on; the server reads it on every call.
    */
@@ -867,7 +862,10 @@ export interface SettingsSnapshot {
   mcpClients: McpClientInfo[];
   /** What Add to Claude Code came to. */
   claudeCodeSetup: ClaudeCodeSetup;
-  /** The voices "Remember voices" keeps on this Mac: the people named, and the voices that wait for a name. */
+  /**
+   * The voices kept on this Mac (main/call-voices.ts): after every call the other side's voice is compared with them, and the notes name
+   * the person once the owner has named the voice. The people named, and the voices that wait for a name.
+   */
   voices: { named: number; unnamed: number };
 }
 
@@ -1435,6 +1433,8 @@ export interface AvanzelBridge {
     dropStudyPreview(): void;
     /** Not now, on Settings' offer of Learn this library: it isn't offered for this library again, here or in the panel. */
     dismissStudyOffer(): void;
+    /** Settings → General's Forget all voices: every voice kept on this Mac is forgotten, named or not. */
+    forgetVoices(): Promise<SettingsSnapshot>;
     /** The private model's key, which the app keeps in the Keychain and never hands to a window: a new one. */
     /** Starts downloading a hosted model, which goes on in the background; the answer is the snapshot as it is then. */
     downloadHosted(id: string): Promise<SettingsSnapshot>;

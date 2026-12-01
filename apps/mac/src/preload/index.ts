@@ -80,6 +80,7 @@ const bridge: AvanzelBridge = {
     setHouseStyle: (style) => ipcRenderer.invoke("settings:set-house-style", style),
     dropStudyPreview: () => ipcRenderer.send("settings:drop-study-preview"),
     dismissStudyOffer: () => ipcRenderer.send("settings:dismiss-study-offer"),
+    forgetVoices: () => ipcRenderer.invoke("settings:forget-voices"),
     downloadHosted: (id: string) => ipcRenderer.invoke("settings:download-hosted", id),
     cancelHostedDownload: (id: string) => ipcRenderer.invoke("settings:cancel-hosted-download", id),
     cancelSpeechModelDownload: () => ipcRenderer.invoke("settings:cancel-speech-model-download"),

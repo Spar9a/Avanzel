@@ -856,14 +856,17 @@ export const clashLine = (folder: string): string => `Your ${folder} folder has 
 export const CLASH_BODY = "Its notes stay where they are and weren't studied. Rename the folder to have them studied.";
 
 /**
- * What Settings → General says under Remember voices: what it does and where the voices stay, then, while it is on, who it knows and
- * how many voices wait for a name in Library, and that turning it off forgets them.
+ * What Settings → General says on its Voices row: what Avanzel does with voices and where they stay, who it knows, and how many voices
+ * wait for a name in Library.
  */
-export function rememberVoicesLine(on: boolean, voices: { named: number; unnamed: number }): string {
+export function voicesLine(voices: { named: number; unnamed: number }): string {
   const what = "After a one-to-one call, Avanzel names the person you spoke with by their voice. Voices stay on this Mac, never in your library.";
-  if (!on) return what;
   const known =
     voices.named === 0 ? "Avanzel knows no one by voice yet." : `Avanzel knows ${voices.named} ${voices.named === 1 ? "person" : "people"} by voice.`;
   const waiting = voices.unnamed === 0 ? "" : ` ${voices.unnamed} ${voices.unnamed === 1 ? "voice waits" : "voices wait"} for a name in Library.`;
-  return `${what} ${known}${waiting} Turning this off forgets them.`;
+  return `${what} ${known}${waiting}`;
 }
+/** The Voices row's button, and the question it asks before every voice kept is forgotten. */
+export const FORGET_VOICES = "Forget all voices…";
+export const FORGET_VOICES_QUESTION = "Forget every voice Avanzel knows?";
+export const FORGET_VOICES_VERB = "Forget";

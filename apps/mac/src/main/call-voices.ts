@@ -1,7 +1,7 @@
-// "Remember voices" in the app: after a call, a few seconds of the other side's speech become a voice (the engine's CAM++), compared with
+// Voices on calls: after every call, a few seconds of the other side's speech become a voice (the engine's CAM++), compared with
 // the voices kept in <userData>/voices.json. A known one names the call; any other is an "Unknown speaker" that Library asks about once.
-// The voices never go into the library: they are biometric data, kept on this Mac only, readable by this user only, and turning the
-// setting off forgets them all.
+// The voices never go into the library: they are biometric data, kept on this Mac only, readable by this user only, and Forget all
+// voices (Settings → General) forgets them all.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -32,8 +32,6 @@ export interface Embedder {
 }
 
 export interface VoicesHost {
-  /** "Remember voices" is on (`AppSettings.rememberVoices`). */
-  enabled(): boolean;
   /** The voice model, loaded (downloaded first if need be); null when it can't be had now. Released after each call. */
   embedder(): Promise<Embedder | null>;
   now(): Date;
@@ -72,11 +70,10 @@ export class CallVoices {
 
   /**
    * Whose voice the other side of `call` was: the name it is kept under, "Unknown speaker" for one no one has named (kept, for Library to
-   * ask about), or null when it isn't told: the setting is off, the other side said too little, several people spoke there, or the model
+   * ask about), or null when it isn't told: the other side said too little, several people spoke there, or the model
    * isn't here. Never throws: a call's notes never wait on its voice.
    */
   async tell(call: HeardCall): Promise<string | null> {
-    if (!this.host.enabled()) return null;
     const stretches = voiceSpeech(call.segments, call.pcm);
     if (stretches.length === 0) return null;
     let embedder: Embedder | null = null;
@@ -86,7 +83,7 @@ export class CallVoices {
       const voices: { vector: Float32Array; seconds: number }[] = [];
       for (const stretch of stretches) voices.push({ vector: await embedder.embed(stretch), seconds: stretch.length / 16_000 });
       const vector = callVoice(voices);
-      if (!vector || !this.host.enabled()) return null; // several voices, or the setting went off while it listened
+      if (!vector) return null; // several voices: no one name fits them
       const heard = { at: call.startedAt.toISOString(), app: call.app, excerpt: voiceExcerpt(call.segments.map((s) => s.text)) };
       const { index, label } = hearVoice(this.index, vector, heard, this.host.now(), () => randomUUID());
       this.save(index);
@@ -101,7 +98,6 @@ export class CallVoices {
 
   /** The unnamed voices Library asks about (MAX_VOICE_ASKS at most), the most recently heard first. */
   asks(): VoiceAsk[] {
-    if (!this.host.enabled()) return [];
     return unnamedVoices(withoutStaleVoices(this.index, this.host.now()))
       .slice(0, MAX_VOICE_ASKS)
       .map((v) => ({

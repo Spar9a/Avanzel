@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rememberVoicesLine } from "../src/renderer/settings/copy.ts";
+import { voicesLine } from "../src/renderer/settings/copy.ts";
 import { callWhen, voiceAskBody, voiceAskLine, voiceQuestion } from "../src/shared/voices.ts";
 
 const NOW = new Date(2026, 11, 1, 21, 0);
@@ -34,16 +34,16 @@ describe("the words about voices", () => {
     expect(voiceAskLine(two, NOW)).toBe("Library asks who you spoke with on 2 calls.");
   });
 
-  it("tell Settings what Remember voices does, who it knows, and that turning it off forgets them", () => {
-    const off = rememberVoicesLine(false, { named: 0, unnamed: 0 });
-    expect(off).toBe("After a one-to-one call, Avanzel names the person you spoke with by their voice. Voices stay on this Mac, never in your library.");
-    expect(rememberVoicesLine(true, { named: 0, unnamed: 0 })).toContain("Avanzel knows no one by voice yet. Turning this off forgets them.");
-    expect(rememberVoicesLine(true, { named: 1, unnamed: 2 })).toContain("Avanzel knows 1 person by voice. 2 voices wait for a name in Library.");
-    expect(rememberVoicesLine(true, { named: 3, unnamed: 1 })).toContain("Avanzel knows 3 people by voice. 1 voice waits for a name in Library.");
+  it("tell Settings what Avanzel does with voices, where they stay and who it knows", () => {
+    expect(voicesLine({ named: 0, unnamed: 0 })).toBe(
+      "After a one-to-one call, Avanzel names the person you spoke with by their voice. Voices stay on this Mac, never in your library. Avanzel knows no one by voice yet.",
+    );
+    expect(voicesLine({ named: 1, unnamed: 2 })).toMatch(/Avanzel knows 1 person by voice\. 2 voices wait for a name in Library\.$/);
+    expect(voicesLine({ named: 3, unnamed: 1 })).toMatch(/Avanzel knows 3 people by voice\. 1 voice waits for a name in Library\.$/);
   });
 
   it("never exclaim", () => {
-    const all = [voiceQuestion({ app: "Zoom", heardAt: TODAY }, NOW), voiceAskBody({ excerpt: "x", maybe: "M" }), rememberVoicesLine(true, { named: 1, unnamed: 1 })];
+    const all = [voiceQuestion({ app: "Zoom", heardAt: TODAY }, NOW), voiceAskBody({ excerpt: "x", maybe: "M" }), voicesLine({ named: 1, unnamed: 1 })];
     for (const line of all) expect(line).not.toContain("!");
   });
 });

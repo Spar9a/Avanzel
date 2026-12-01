@@ -21,6 +21,7 @@ export const CALL_CONSENT_DIALOG = {
   detail: [
     "In many places everyone on a call must agree to it being recorded, and some workplaces forbid recording tools. Tell the people on the call.",
     "Avanzel hears both sides on this Mac and turns them into text here. It never joins the call.",
+    "It also remembers the other person's voice on this Mac, never in your library, to name them on later calls. Settings can forget every voice.",
     "When the notes are filed, the text, including other people's words, goes to your agent's provider, such as Anthropic for Claude Code or OpenAI for Codex.",
   ].join("\n\n"),
   buttons: ["Take notes", "Not now"],

@@ -4,8 +4,9 @@ Date: 2026-12-01. Branch `speaker-names`. Status: built, not yet tried on real c
 
 ## What it does
 
-With **Remember voices** on (Settings → General → Calls, off by default), Avanzel puts a name on the
-other person of a one-to-one call:
+Avanzel puts a name on the other person of a one-to-one call. Since 2026-12-01 (after 0.12.0) this is
+always on, at the owner's call: there is no switch. The consent question before the first call says
+the voice is remembered, and Settings → General → Calls has **Forget all voices…**:
 
 1. After the call is transcribed, the "them" stream's segments (Parakeet's own timings) give up to
    30 s of speech. Inside each segment, only the 30 ms frames that carry sound are kept: at least

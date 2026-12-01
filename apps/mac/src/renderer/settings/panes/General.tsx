@@ -1,16 +1,43 @@
 // Settings → General: the library, where it is and what it holds, with its shelves under it, and the shelves of your own (panes/Shelves.tsx); when a thought is
 // filed; Avanzel's version and its updates; and opening at login. Without a library, the Notice that says why stands where
 // the library would be, and the other groups follow as usual. Each control applies at once. The shortcuts have a pane of their own.
-import { Actions, Button, Group, GroupRow, Notice, Progress, Row, Segmented, ShelfDrawer, Stack, Switch, Text, type SegmentedOption } from "@avanzel/ui";
+import { Actions, Button, Confirm, Group, GroupRow, Notice, Progress, Row, Segmented, ShelfDrawer, Stack, Switch, Text, type SegmentedOption } from "@avanzel/ui";
 import { useState, type ReactNode } from "react";
 import type { FileMode, UpdateStatus } from "../../../shared/ipc.ts";
-import { fileModeLine, libraryLine, rememberVoicesLine, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
+import { fileModeLine, FORGET_VOICES, FORGET_VOICES_QUESTION, FORGET_VOICES_VERB, libraryLine, voicesLine, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
 import { attemptChange, NoLibrary, type PaneProps } from "../parts.tsx";
 import type { ReviewEdits } from "./Reviews.tsx";
 import { Shelves } from "./Shelves.tsx";
 import type { StudyReviewState } from "./StudyReview.tsx";
 
 const api = window.avanzel.settings;
+
+/**
+ * Calls' Voices row: what Avanzel does with the voices on calls, who it knows and how many wait for a name, and Forget all voices…, which
+ * asks first (it can't be taken back) and is there only while a voice is kept.
+ */
+function VoicesRow(props: PaneProps): ReactNode {
+  const [asking, setAsking] = useState(false);
+  const { named, unnamed } = props.snap.voices;
+  return (
+    <GroupRow label="Voices" description={voicesLine(props.snap.voices)}>
+      {named + unnamed > 0 && (
+        <Confirm
+          open={asking}
+          question={FORGET_VOICES_QUESTION}
+          confirmLabel={FORGET_VOICES_VERB}
+          onConfirm={() => {
+            setAsking(false);
+            void attemptChange(props, () => api.forgetVoices());
+          }}
+          onCancel={() => setAsking(false)}
+        >
+          <Button size="small" variant="secondary" onClick={() => setAsking(true)}>{FORGET_VOICES}</Button>
+        </Confirm>
+      )}
+    </GroupRow>
+  );
+}
 
 /** When a thought is filed: now, by the agent, or at the evening review. */
 const FILE_MODES: readonly SegmentedOption<FileMode>[] = [
@@ -162,12 +189,7 @@ export function General(props: PaneProps & { edits: ReviewEdits; review: StudyRe
           checked={snap.app.offerCallNotes}
           onChange={(offerCallNotes) => attemptChange(props, () => api.setApp({ offerCallNotes }))}
         />
-        <Switch
-          label="Remember voices"
-          description={rememberVoicesLine(snap.app.rememberVoices, snap.voices)}
-          checked={snap.app.rememberVoices}
-          onChange={(rememberVoices) => attemptChange(props, () => api.setApp({ rememberVoices }))}
-        />
+        <VoicesRow {...props} />
       </Group>
       <UpdatesGroup {...props} />
       <Group label="Startup">

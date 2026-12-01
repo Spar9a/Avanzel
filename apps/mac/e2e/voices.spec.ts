@@ -1,5 +1,5 @@
-// Remember voices: a voice heard on a call that no one has named waits in <userData>/voices.json, and Library asks who it was. Save name
-// names it (later calls know them), Forget this voice drops it, and turning the setting off in Settings → General forgets every voice.
+// Voices on calls: a voice heard on a call that no one has named waits in <userData>/voices.json, and Library asks who it was. Save name
+// names it (later calls know them), Forget this voice drops it, and Settings → General's Forget all voices… forgets every voice.
 // The voice model isn't run here: the engine's tests and call-voices.test.ts cover telling voices; this is the asking and the keeping.
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -11,10 +11,9 @@ import { call, makeLibrary, openSettings, paneOf } from "./helpers.ts";
 const HEARD = new Date();
 HEARD.setHours(14, 10, 0, 0);
 
-/** A userData with Remember voices on and one voice that waits for a name, heard on a Zoom call at 14:10 today. */
+/** A userData with one voice that waits for a name, heard on a Zoom call at 14:10 today. */
 function withAVoice(): string {
   const userData = mkdtempSync(path.join(tmpdir(), "avz-e2e-data-"));
-  writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ version: 1, rememberVoices: true }));
   const at = HEARD.toISOString();
   const voice = { id: "v1", name: null, vectors: [[1, 0, 0]], firstHeard: at, lastHeard: at, heard: { at, app: "Zoom", excerpt: "The budget is ready." } };
   writeFileSync(path.join(userData, "voices.json"), JSON.stringify({ version: 1, voices: [voice] }));
@@ -55,18 +54,20 @@ test("(b) Forget this voice drops it, and Library asks nothing", async () => {
   await app.close();
 });
 
-test("(c) turning Remember voices off forgets every voice, and Library asks nothing", async () => {
+test("(c) Forget all voices… asks first, then forgets every voice, and Library asks nothing", async () => {
   const userData = withAVoice();
   const { app } = await launchOn(await makeLibrary(), { AVANZEL_USER_DATA: userData });
   const settings = await openSettings(app);
   const general = paneOf(settings, "General");
   await expect(general.getByText(/1 voice waits for a name in Library\./)).toBeVisible();
-  const remember = general.getByRole("switch", { name: "Remember voices" });
-  await expect(remember).toHaveAttribute("aria-checked", "true");
-  await remember.click();
-  await expect(remember).toHaveAttribute("aria-checked", "false");
+  expect(general.getByRole("switch", { name: "Remember voices" })).toHaveCount(0); // always on: there is no switch
+  await general.getByRole("button", { name: "Forget all voices…", exact: true }).click();
+  await expect(general.getByText("Forget every voice Avanzel knows?", { exact: true })).toBeVisible();
+  expect(existsSync(path.join(userData, "voices.json"))).toBe(true); // nothing goes before the answer
+  await general.getByRole("button", { name: "Forget", exact: true }).click();
   await expect.poll(() => existsSync(path.join(userData, "voices.json"))).toBe(false);
-  expect(JSON.parse(readFileSync(path.join(userData, "settings.json"), "utf8")).rememberVoices).toBe(false);
+  await expect(general.getByText(/Avanzel knows no one by voice yet\./)).toBeVisible();
+  await expect(general.getByRole("button", { name: "Forget all voices…", exact: true })).toHaveCount(0);
   expect((await panelSnapshot(app)).voiceAsks).toEqual([]);
   await app.close();
 });

@@ -37,12 +37,11 @@ function call(people: number[], app: string | null = "Zoom"): HeardCall {
   return { pcm, segments, app, startedAt: NOW };
 }
 
-function setup(opts: { enabled?: boolean; embedder?: Embedder | null | "throws" } = {}) {
+function setup(opts: { embedder?: Embedder | null | "throws" } = {}) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "avz-voices-")), "voices.json");
   const log: string[] = [];
-  const state = { enabled: opts.enabled ?? true, changes: 0 };
+  const state = { changes: 0 };
   const host: VoicesHost = {
-    enabled: () => state.enabled,
     embedder: async () => {
       if (opts.embedder === "throws") throw new Error("model gone");
       return opts.embedder === undefined ? fakeEmbedder(log) : opts.embedder;
@@ -74,14 +73,6 @@ describe("CallVoices", () => {
     await voices.tell(call([0]));
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(file, "utf8")).voices).toHaveLength(1);
-  });
-
-  it("tells nothing while the setting is off, and asks about nothing", async () => {
-    const { voices, file, log } = setup({ enabled: false });
-    expect(await voices.tell(call([0]))).toBeNull();
-    expect(log).toEqual([]); // the model was never loaded
-    expect(existsSync(file)).toBe(false);
-    expect(voices.asks()).toEqual([]);
   });
 
   it("tells nothing when the other side said too little, when several people spoke, or when the model can't be had", async () => {

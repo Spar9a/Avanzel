@@ -553,9 +553,9 @@ export class Controller {
   private cursorHelperStoppedTold = false;
   /** Notes on a call: a call is not a recording, and while one runs no recording starts (`CallNotes.refuse`). */
   private readonly calls: CallNotes;
-  /** "Remember voices": the voices heard on calls, kept on this Mac (<userData>/voices.json), never in a library. */
+  /** The voices heard on calls, kept on this Mac (<userData>/voices.json), never in a library: every call's other side is told by them. */
   private readonly voices: CallVoices;
-  /** The voice model's download under way, so that a call's finish and the setting's switch share one. */
+  /** The voice model's download under way, so that a call's start and its finish share one. */
   private voiceModelDownload: Promise<string | null> | null = null;
   /** The listening card of the call that runs, which the capsule goes back to instead of hiding (`setCapsule`); null with no call. */
   private callCard: CapsuleState | null = null;
@@ -791,7 +791,6 @@ export class Controller {
     this.firstRun = new FirstRunLog(path.join(userData, "first-run.json"));
     this.captureCount = new CaptureCount(path.join(userData, "captures.json"));
     this.voices = new CallVoices(path.join(userData, "voices.json"), {
-      enabled: () => this.store.get().rememberVoices,
       embedder: () => this.voiceEmbedder(),
       now: () => new Date(),
       changed: () => {
@@ -2898,6 +2897,7 @@ export class Controller {
       captureCall: async (call) => (await this.librarian()).captureCall({ ...call, ...(call.app ? { app: callAppName(call.app) } : {}) }).path,
       tellVoice: (call) => this.voices.tell({ ...call, app: call.app ? callAppName(call.app) : null }),
       listening: (startedAt) => {
+        void this.voiceModelDir(); // the voice model, downloaded while the call runs if it isn't here, for its voice at the end
         this.callCard = {
           kind: "listening",
           mode: "call",
@@ -2940,8 +2940,14 @@ export class Controller {
     };
   }
 
+  /** Settings → General's Forget all voices: every voice kept is forgotten, and the windows say so. */
+  forgetVoices(): SettingsSnapshot {
+    this.voices.forgetAll();
+    return this.snapshot();
+  }
+
   /**
-   * The folder of the voice model on this Mac, downloaded first when it isn't here ("Remember voices"); null when it can't be had now (no
+   * The folder of the voice model on this Mac, downloaded first when it isn't here (as a call starts, and at its end); null when it can't be had now (no
    * network, say): that call's voice isn't told, and the next call tries again. One download at a time, which every caller shares.
    */
   private voiceModelDir(): Promise<string | null> {
@@ -6681,9 +6687,6 @@ export class Controller {
     }
     if (JSON.stringify(before.cursorDictation) !== JSON.stringify(after.cursorDictation)) await this.applyCursorDictation();
     if (before.offerCallNotes !== after.offerCallNotes) this.applyCallOffer();
-    // On, the voice model comes now, so that the first call's voice is told; off, every voice kept is forgotten.
-    if (!before.rememberVoices && after.rememberVoices) void this.voiceModelDir();
-    if (before.rememberVoices && !after.rememberVoices) this.voices.forgetAll();
     if (JSON.stringify(before.voiceTrigger) !== JSON.stringify(after.voiceTrigger) || before.microphoneId !== after.microphoneId) {
       if (before.voiceTrigger.enabled !== after.voiceTrigger.enabled || before.microphoneId !== after.microphoneId) this.applyVoiceTrigger();
       this.refreshPanel(); // Capture shows the trigger as it is now
