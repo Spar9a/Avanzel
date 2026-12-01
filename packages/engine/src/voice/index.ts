@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { compileDictionary, parseDictionary } from "../core/dictionary.ts";
 import { AvanzelError, type TimedText, type Transcriber, type Transcript, type VoiceOptions } from "../types.ts";
 import { CommandTranscriber } from "./command.ts";
-import { locateModel, MissingModelError, MODELS, modelFiles, VAD_MODEL } from "./models.ts";
+import { locateModel, MissingModelError, MODELS, modelFiles, VAD_MODEL, VOICE_MODEL } from "./models.ts";
 import { ParakeetTranscriber } from "./parakeet.ts";
 
 export { CommandTranscriber } from "./command.ts";
@@ -24,14 +24,18 @@ export {
   modelBytes,
   modelFiles,
   VAD_MODEL,
+  VOICE_MODEL,
+  VOICE_MODEL_FILE,
 } from "./models.ts";
 export { type ParakeetOptions, ParakeetTranscriber } from "./parakeet.ts";
 export { resampleTo16k } from "./resample.ts";
+export { fbank, fbankFrames } from "./fbank.ts";
+export { cosine, SpeakerEmbedder } from "./speaker.ts";
 export { packSegments, segmentSpeech } from "./vad.ts";
 export { readWav, type WavAudio, writeWav } from "./wav.ts";
 
-/** Speech models the onnx-asr backend runs, the default first: every known model but Silero VAD. */
-export const SPEECH_MODELS: readonly string[] = Object.keys(MODELS).filter((id) => id !== VAD_MODEL);
+/** Speech models the onnx-asr backend runs, the default first: every known model but Silero VAD and the voice model. */
+export const SPEECH_MODELS: readonly string[] = Object.keys(MODELS).filter((id) => id !== VAD_MODEL && id !== VOICE_MODEL);
 const PARAKEET_MODELS = SPEECH_MODELS;
 
 /**

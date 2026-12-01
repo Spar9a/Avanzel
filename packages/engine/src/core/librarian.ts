@@ -256,6 +256,8 @@ export interface CallCapture {
   startedAt: Date;
   /** How long the call ran. */
   seconds: number;
+  /** Who the other side was, by their voice ("Remember voices"): a name, or "Unknown speaker". Left out when it wasn't told. */
+  speaker?: string;
 }
 
 export interface FileOptions {
@@ -408,10 +410,10 @@ export class Librarian {
   }
 
   /** A finished call, as its transcript. It waits in the inbox for the evening review. */
-  captureCall({ transcript, app, title, startedAt, seconds }: CallCapture): Capture {
+  captureCall({ transcript, app, title, startedAt, seconds, speaker }: CallCapture): Capture {
     return this.vault.newCapture(transcript, {
       source: "call",
-      context: { app, title, seconds: Math.round(seconds) },
+      context: { app, title, seconds: Math.round(seconds), speaker },
       now: startedAt,
     });
   }

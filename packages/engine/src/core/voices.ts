@@ -1,0 +1,270 @@
+// "Remember voices": the voices heard on the other side of calls, each a few vectors (`SpeakerEmbedder`) and, once the owner has said
+// who it is, a name. A new call's voice is compared with them by cosine; a close enough one puts its name on the call, and any other is
+// kept as an "Unknown speaker" that waits for the owner to name it once. Voiceprints are biometric data: this index lives on this Mac,
+// beside the app's settings, and never in the library, whose pages may sync or be shared.
+import { cosine } from "../voice/speaker.ts";
+import type { TimedText } from "../types.ts";
+
+/** A call's voice this close to one already kept is that voice. Strict on purpose: a wrong name is worse than a question. */
+export const VOICE_MATCH = 0.6;
+/** Below VOICE_MATCH but this close to a named voice, the question suggests that name. */
+export const VOICE_MAYBE = 0.45;
+/** Two stretches of one call this close are one speaker, when the call's speech is checked for several voices (`callVoice`). */
+export const SAME_SPEAKER = 0.4;
+/** The share of a call's checked speech the main voice must hold for the call to count as one other person. */
+const ONE_VOICE_SHARE = 0.8;
+/** Vectors kept per voice: a headset, a phone and a laptop's microphone sound different, so a voice keeps a few. */
+export const MAX_VECTORS = 5;
+/** A vector this close to one the voice keeps already adds nothing new, and isn't kept. */
+const SAME_SOUND = 0.9;
+/** A voice no one named is forgotten after this long without being heard again. */
+export const UNNAMED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/** The longest name kept, in characters. */
+const MAX_NAME = 60;
+/** What the transcript calls a voice no one has named. */
+export const UNKNOWN_SPEAKER = "Unknown speaker";
+
+/** Speech taken from the other side to tell whose voice it is (`voiceSpeech`). */
+export const VOICE_SPEECH_SECONDS = 30;
+/** Less speech than this from the other side, and the call's voice isn't told. */
+export const MIN_VOICE_SPEECH_SECONDS = 3;
+/** A stretch shorter than this is passed over: a "yes" or a laugh says little of a voice. */
+const MIN_STRETCH_SECONDS = 1.5;
+/** A stretch longer than this is cut here, so that several stretches are compared (`callVoice`). */
+const MAX_STRETCH_SECONDS = 10;
+/** The longest excerpt of what the voice said kept for the question. */
+const MAX_EXCERPT = 160;
+
+/** The call an unnamed voice was last heard on: what the question about it says. */
+export interface VoiceHeard {
+  /** When the call began (ISO). */
+  at: string;
+  /** The call app's name, or null. */
+  app: string | null;
+  /** The first words the voice said on it. */
+  excerpt: string;
+  /** A named voice it sounded a little like (VOICE_MAYBE), for the question to suggest. */
+  maybe?: string;
+}
+
+export interface Voice {
+  id: string;
+  /** Who it is, once the owner said; null for an "Unknown speaker". */
+  name: string | null;
+  /** Unit vectors of this voice, the oldest first, MAX_VECTORS at most. */
+  vectors: number[][];
+  firstHeard: string;
+  lastHeard: string;
+  /** For an unnamed voice: the call it was last heard on. */
+  heard?: VoiceHeard;
+}
+
+export interface VoiceIndex {
+  version: 1;
+  voices: Voice[];
+}
+
+export const emptyVoices = (): VoiceIndex => ({ version: 1, voices: [] });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isDate = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+/** A name as the index keeps it: one line, no colon (it heads transcript lines), trimmed, MAX_NAME characters at most; "" for none. */
+export function voiceName(raw: string): string {
+  return raw
+    .replace(/[\r\n\t:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_NAME)
+    .trim();
+}
+
+function parseHeard(raw: unknown): VoiceHeard | undefined {
+  if (!isRecord(raw) || !isDate(raw.at) || typeof raw.excerpt !== "string") return undefined;
+  const app = typeof raw.app === "string" ? raw.app : null;
+  const maybe = typeof raw.maybe === "string" && voiceName(raw.maybe) ? voiceName(raw.maybe) : undefined;
+  return { at: raw.at, app, excerpt: raw.excerpt.slice(0, MAX_EXCERPT), ...(maybe ? { maybe } : {}) };
+}
+
+/** The index as far as `raw` (what voices.json held) is one: voices of the wrong shape, or with no vectors of one length, are left out. */
+export function parseVoices(raw: unknown): VoiceIndex {
+  if (!isRecord(raw) || !Array.isArray(raw.voices)) return emptyVoices();
+  const voices: Voice[] = [];
+  const ids = new Set<string>();
+  for (const v of raw.voices) {
+    if (!isRecord(v) || typeof v.id !== "string" || !v.id || ids.has(v.id) || !Array.isArray(v.vectors)) continue;
+    if (!isDate(v.firstHeard) || !isDate(v.lastHeard)) continue;
+    const vectors = v.vectors.filter(
+      (x): x is number[] => Array.isArray(x) && x.length > 0 && x.every((n) => typeof n === "number" && Number.isFinite(n)),
+    );
+    const length = vectors[0]?.length;
+    if (!length || vectors.some((x) => x.length !== length)) continue;
+    const name = typeof v.name === "string" && voiceName(v.name) ? voiceName(v.name) : null;
+    const heard = name === null ? parseHeard(v.heard) : undefined;
+    ids.add(v.id);
+    voices.push({ id: v.id, name, vectors: vectors.slice(-MAX_VECTORS), firstHeard: v.firstHeard, lastHeard: v.lastHeard, ...(heard ? { heard } : {}) });
+  }
+  return { version: 1, voices };
+}
+
+/** How close `vector` is to `voice`: its closest kept vector's cosine. */
+const closeness = (voice: Voice, vector: ArrayLike<number>): number => Math.max(...voice.vectors.map((v) => cosine(v, vector)));
+
+/** The kept voice closest to `vector`, with how close (`cosine`), among `voices` (all, unless narrowed); null when there are none. */
+export function closestVoice(index: VoiceIndex, vector: ArrayLike<number>, voices = index.voices): { voice: Voice; score: number } | null {
+  let best: { voice: Voice; score: number } | null = null;
+  for (const voice of voices) {
+    const score = closeness(voice, vector);
+    if (!best || score > best.score) best = { voice, score };
+  }
+  return best;
+}
+
+/** `voice` with `vector` kept too, unless one it keeps sounds the same already; the oldest goes past MAX_VECTORS. */
+function withVector(voice: Voice, vector: readonly number[]): Voice {
+  if (voice.vectors.some((v) => cosine(v, vector) >= SAME_SOUND)) return voice;
+  return { ...voice, vectors: [...voice.vectors, [...vector]].slice(-MAX_VECTORS) };
+}
+
+/** The unnamed voices not heard for UNNAMED_KEPT_MS gone. */
+export function withoutStaleVoices(index: VoiceIndex, now: Date): VoiceIndex {
+  const voices = index.voices.filter((v) => v.name !== null || now.getTime() - Date.parse(v.lastHeard) < UNNAMED_KEPT_MS);
+  return voices.length === index.voices.length ? index : { ...index, voices };
+}
+
+export interface HeardVoice {
+  index: VoiceIndex;
+  /** The voice the call's is now kept as. */
+  voice: Voice;
+  /** What the transcript calls the other side: the voice's name, or UNKNOWN_SPEAKER. */
+  label: string;
+}
+
+/**
+ * A call's voice (`vector`, a unit vector) heard: the kept voice it is (VOICE_MATCH or closer) keeps it too, and names the call when it
+ * is named; any other is kept as a new unnamed voice, with the call it was heard on (`heard`) for the question, and the named voice it
+ * came closest to when that was VOICE_MAYBE or closer. Unnamed voices long unheard are forgotten first (`withoutStaleVoices`).
+ */
+export function hearVoice(
+  index: VoiceIndex,
+  vector: ArrayLike<number>,
+  heard: Omit<VoiceHeard, "maybe">,
+  now: Date,
+  newId: () => string,
+): HeardVoice {
+  const kept = withoutStaleVoices(index, now);
+  const plain = Array.from(vector);
+  const at = now.toISOString();
+  const best = closestVoice(kept, plain);
+  if (best && best.score >= VOICE_MATCH) {
+    const voice: Voice = { ...withVector(best.voice, plain), lastHeard: at, ...(best.voice.name === null ? { heard: { ...heard, ...maybeOf(best.voice.heard) } } : {}) };
+    return {
+      index: { ...kept, voices: kept.voices.map((v) => (v.id === voice.id ? voice : v)) },
+      voice,
+      label: voice.name ?? UNKNOWN_SPEAKER,
+    };
+  }
+  const named = closestVoice(kept, plain, kept.voices.filter((v) => v.name !== null));
+  const maybe = named && named.score >= VOICE_MAYBE ? named.voice.name! : undefined;
+  const voice: Voice = { id: newId(), name: null, vectors: [plain], firstHeard: at, lastHeard: at, heard: { ...heard, ...(maybe ? { maybe } : {}) } };
+  return { index: { ...kept, voices: [...kept.voices, voice] }, voice, label: UNKNOWN_SPEAKER };
+}
+
+const maybeOf = (heard: VoiceHeard | undefined): { maybe?: string } => (heard?.maybe ? { maybe: heard.maybe } : {});
+
+/**
+ * The voice `id` named `name` (`voiceName`): when another voice has that name already (in any case), they are one person, and this one's
+ * vectors join it (the newest kept). Unchanged for an empty name or an unknown id.
+ */
+export function nameVoice(index: VoiceIndex, id: string, name: string): VoiceIndex {
+  const clean = voiceName(name);
+  const voice = index.voices.find((v) => v.id === id);
+  if (!clean || !voice) return index;
+  const same = index.voices.find((v) => v.id !== id && v.name?.toLowerCase() === clean.toLowerCase());
+  if (same) {
+    const merged = voice.vectors.reduce(withVector, same);
+    const lastHeard = Date.parse(voice.lastHeard) > Date.parse(same.lastHeard) ? voice.lastHeard : same.lastHeard;
+    return { ...index, voices: index.voices.filter((v) => v.id !== id).map((v) => (v.id === same.id ? { ...merged, lastHeard } : v)) };
+  }
+  const { heard: _heard, ...rest } = voice;
+  return { ...index, voices: index.voices.map((v) => (v.id === id ? { ...rest, name: clean } : v)) };
+}
+
+/** The index without the voice `id`. */
+export function forgetVoice(index: VoiceIndex, id: string): VoiceIndex {
+  return { ...index, voices: index.voices.filter((v) => v.id !== id) };
+}
+
+/** The unnamed voices, the most recently heard first: what the owner is asked to name. */
+export function unnamedVoices(index: VoiceIndex): Voice[] {
+  return index.voices.filter((v) => v.name === null).sort((a, b) => Date.parse(b.lastHeard) - Date.parse(a.lastHeard));
+}
+
+/**
+ * The stretches of the other side's speech to tell its voice by: its segments (seconds on its own stream) in order, those shorter than
+ * 1.5 s passed over and each cut at 10 s, until VOICE_SPEECH_SECONDS; none when that adds up to less than MIN_VOICE_SPEECH_SECONDS.
+ * Each is floats in [-1, 1] from `pcm` (16-bit samples at `sampleRate`).
+ */
+export function voiceSpeech(segments: readonly TimedText[], pcm: Int16Array, sampleRate = 16_000): Float32Array[] {
+  const stretches: Float32Array[] = [];
+  let total = 0;
+  for (const segment of [...segments].sort((a, b) => a.start - b.start)) {
+    if (total >= VOICE_SPEECH_SECONDS * sampleRate) break;
+    const from = Math.max(0, Math.round(segment.start * sampleRate));
+    const to = Math.min(pcm.length, Math.round(segment.end * sampleRate));
+    if (to - from < MIN_STRETCH_SECONDS * sampleRate) continue;
+    const length = Math.min(to - from, MAX_STRETCH_SECONDS * sampleRate, VOICE_SPEECH_SECONDS * sampleRate - total);
+    if (length < MIN_STRETCH_SECONDS * sampleRate) break;
+    const stretch = new Float32Array(length);
+    for (let i = 0; i < length; i++) stretch[i] = pcm[from + i]! / 32768;
+    stretches.push(stretch);
+    total += length;
+  }
+  return total >= MIN_VOICE_SPEECH_SECONDS * sampleRate ? stretches : [];
+}
+
+/** The unit vector along the sum of `vectors`. */
+function centroid(vectors: readonly ArrayLike<number>[]): number[] {
+  const sum = new Array<number>(vectors[0]!.length).fill(0);
+  for (const v of vectors) for (let i = 0; i < sum.length; i++) sum[i]! += v[i]!;
+  const norm = Math.hypot(...sum);
+  return norm > 0 ? sum.map((x) => x / norm) : sum;
+}
+
+/**
+ * The call's other side as one voice: the stretches' vectors (`voices`, each with its `seconds` of speech) grouped greedily by voice
+ * (SAME_SPEAKER), and the largest group's centroid when it holds ONE_VOICE_SHARE of the speech or more. Null when it doesn't: several
+ * people spoke on the other side (a group call, a room), and no one name fits them all.
+ */
+export function callVoice(voices: readonly { vector: ArrayLike<number>; seconds: number }[]): number[] | null {
+  if (voices.length === 0) return null;
+  const groups: { members: ArrayLike<number>[]; seconds: number; centre: number[] }[] = [];
+  for (const { vector, seconds } of voices) {
+    let best: (typeof groups)[number] | null = null;
+    let bestScore = -1;
+    for (const group of groups) {
+      const score = cosine(group.centre, vector);
+      if (score > bestScore) [best, bestScore] = [group, score];
+    }
+    if (best && bestScore >= SAME_SPEAKER) {
+      best.members.push(vector);
+      best.seconds += seconds;
+      best.centre = centroid(best.members);
+    } else {
+      groups.push({ members: [vector], seconds, centre: centroid([vector]) });
+    }
+  }
+  const total = groups.reduce((sum, g) => sum + g.seconds, 0);
+  const main = groups.reduce((a, b) => (b.seconds > a.seconds ? b : a));
+  return main.seconds >= ONE_VOICE_SHARE * total ? main.centre : null;
+}
+
+/** The first words of `lines`, joined, cut at a word near MAX_EXCERPT characters with "…": what the question quotes. */
+export function voiceExcerpt(lines: readonly string[]): string {
+  const text = lines.map((l) => l.trim()).filter(Boolean).join(" ").replace(/\s+/g, " ");
+  if (text.length <= MAX_EXCERPT) return text;
+  const cut = text.slice(0, MAX_EXCERPT - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > MAX_EXCERPT / 2 ? cut.slice(0, space) : cut).replace(/[\s,;.]+$/, "")}…`;
+}

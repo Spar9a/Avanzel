@@ -238,6 +238,15 @@ describe("callTranscript", () => {
     ).toBe("[00:00] You: Hi Mark\n\n[00:02] Them: Hello\n");
   });
 
+  it("heads the other side's lines with the name its voice was told by, when there is one", () => {
+    const lines = [
+      { speaker: "you" as const, start: 0, end: 2, text: "Hi Mark" },
+      { speaker: "them" as const, start: 2.4, end: 5, text: "Hello" },
+    ];
+    expect(callTranscript(lines, { them: "Mark" })).toBe("[00:00] You: Hi Mark\n\n[00:02] Mark: Hello\n");
+    expect(callTranscript(lines, { them: "Unknown speaker" })).toContain("[00:02] Unknown speaker: Hello");
+  });
+
   it("lets minutes pass 59 instead of adding hours", () => {
     expect(callTranscript([{ speaker: "them", start: 61 * 60 + 5, end: 3700, text: "Still here" }])).toBe(
       "[61:05] Them: Still here\n",

@@ -862,6 +862,11 @@ describe("captureCall", () => {
     expect(text).not.toContain("attachments:");
   });
 
+  it("says who the other side was when their voice was told", () => {
+    const capture = librarian.captureCall({ transcript, app: "Zoom", startedAt: NOW, seconds: 60, speaker: "Unknown speaker" });
+    expect(read(capture.path)).toContain("app: Zoom\nseconds: 60\nspeaker: Unknown speaker\n---\n");
+  });
+
   it("refuses an empty transcript", () => {
     expect(() => librarian.captureCall({ transcript: "  \n", startedAt: NOW, seconds: 5 })).toThrow(AvanzelError);
     expect(vault.pending()).toEqual([]);

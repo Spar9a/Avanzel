@@ -76,6 +76,8 @@ const FILES =
 // Self-contained: libraries made before calls keep their old AGENTS.md.
 const CALL =
   "This capture is a call. The transcript marks who spoke: \"You\" is the owner and \"Them\" is everyone else on the call. " +
+  "When Avanzel knew the other person by their voice, their name stands in place of \"Them\" (the `speaker` field says it too); " +
+  "\"Unknown speaker\" is a voice the owner hasn't named yet. " +
   "Write one meeting page, `meetings/YYYY-MM-DD-<slug>.md` (create the `meetings/` folder if it is missing, and add a " +
   "\"Meetings\" heading in `index.md`). On it put what was decided and who promised what, as `- [ ]` lines that name " +
   "the owner of each. Link the people by [[wikilink]] and update their pages, citing the capture. Never write the " +

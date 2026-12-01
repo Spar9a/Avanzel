@@ -25,6 +25,11 @@ type Digest = ModelSpec["digests"][string];
 /** Silero VAD, which splits recordings longer than 25 s for Parakeet. */
 export const VAD_MODEL = "silero-vad";
 
+/** CAM++, which turns a few seconds of someone's speech into the numbers that tell their voice from others' ("Remember voices"). */
+export const VOICE_MODEL = "campplus-voxceleb";
+/** The one file of VOICE_MODEL. */
+export const VOICE_MODEL_FILE = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
+
 /** Parakeet's encoder and decoder files for `quantization` ("int8" or "" for full precision). */
 export function parakeetFileNames(quantization: string): { encoder: string; decoder: string } {
   const suffix = quantization === "" ? "" : `.${quantization}`;
@@ -77,6 +82,13 @@ export const MODELS: Readonly<Record<string, ModelSpec>> = {
     "encoder-model.onnx.data": { size: 2435420160, sha256: "4dab7362d4874d85965045b1e41b2d61dd2cc0fb25671a7f6b3dc47bf120cc41" },
     "decoder_joint-model.onnx": { size: 35792059, sha256: "cbb52a07bd70ab5b67f8439d4b3cd8704b18467b4430bcacb5adabe154b8d191" },
   }),
+  // 3D-Speaker's CAM++ (Apache-2.0) trained on VoxCeleb, as sherpa-onnx exports it: fbank in, a 512-number voice out (2026-12-01).
+  [VOICE_MODEL]: {
+    repo: "csukuangfj/speaker-embedding-models",
+    revision: "a8055d6daef723a6a4ecf4de233708575bf4994f",
+    files: { int8: [VOICE_MODEL_FILE], "": [VOICE_MODEL_FILE] },
+    digests: { [VOICE_MODEL_FILE]: { size: 29596979, sha256: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5" } },
+  },
   [VAD_MODEL]: {
     repo: "istupakov/silero-vad-onnx",
     revision: "b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6",

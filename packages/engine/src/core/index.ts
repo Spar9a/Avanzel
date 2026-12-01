@@ -20,6 +20,7 @@ export * from "./private-model.ts";
 export * from "./librarian.ts";
 export * from "./tasks.ts";
 export * from "./calls.ts";
+export * from "./voices.ts";
 export * from "./dictionary.ts";
 export * from "./dictation-log.ts";
 export * from "./skills.ts";

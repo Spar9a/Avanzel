@@ -33,6 +33,8 @@ describe("filePrompt", () => {
     const note = prompt.slice(prompt.indexOf("This capture is a call."), prompt.indexOf(WHEN_DONE));
     const steps = [
       '"You" is the owner and "Them" is everyone else',
+      'their name stands in place of "Them"',
+      '"Unknown speaker" is a voice the owner hasn\'t named yet',
       "`meetings/YYYY-MM-DD-<slug>.md`",
       "create the `meetings/` folder if it is missing",
       'a "Meetings" heading in `index.md`',

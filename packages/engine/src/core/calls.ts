@@ -142,7 +142,10 @@ function stamp(seconds: number): string {
   return `[${String(minutes).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}]`;
 }
 
-/** One paragraph per line, `[mm:ss] You: …`; minutes keep counting past 59 rather than adding hours. */
-export function callTranscript(lines: readonly CallLine[]): string {
-  return lines.map((line) => `${stamp(line.start)} ${line.speaker === "you" ? "You" : "Them"}: ${line.text}\n`).join("\n");
+/**
+ * One paragraph per line, `[mm:ss] You: …`; minutes keep counting past 59 rather than adding hours. The other side's lines say `them`:
+ * "Them", unless its voice was told (a name, or "Unknown speaker").
+ */
+export function callTranscript(lines: readonly CallLine[], { them = "Them" }: { them?: string } = {}): string {
+  return lines.map((line) => `${stamp(line.start)} ${line.speaker === "you" ? "You" : them}: ${line.text}\n`).join("\n");
 }
