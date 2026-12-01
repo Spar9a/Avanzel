@@ -14,6 +14,11 @@ Parakeet Ultra is [Moondream's](https://huggingface.co/moondream/parakeet-ultra)
 [Masterx/parakeet-tdt-0.6b-ultra-onnx](https://huggingface.co/Masterx/parakeet-tdt-0.6b-ultra-onnx). Every file is
 pinned to a commit and checked against its SHA-256.
 
+**Remember voices** (calls, off until you turn it on) uses one more model, 29.6 MB, downloaded when you turn it on:
+[3D-Speaker](https://github.com/modelscope/3D-Speaker)'s CAM++ trained on VoxCeleb (Apache-2.0), in
+[sherpa-onnx's ONNX export](https://huggingface.co/csukuangfj/speaker-embedding-models), pinned and checked the same
+way. It turns a voice into numbers to compare; it doesn't hear words.
+
 Recordings longer than 25 s are cut at pauses with the Silero VAD, and heard in pieces of up to 25 s. Prefer another engine (whisper.cpp, mlx-whisper)?
 Use the command backend:
 
