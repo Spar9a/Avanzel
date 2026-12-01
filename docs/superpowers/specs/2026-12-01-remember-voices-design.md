@@ -8,8 +8,17 @@ With **Remember voices** on (Settings → General → Calls, off by default), Av
 other person of a one-to-one call:
 
 1. After the call is transcribed, the "them" stream's segments (Parakeet's own timings) give up to
-   30 s of speech. Stretches under 1.5 s are skipped, each is cut at 10 s, and less than 3 s in
-   total gives no voice.
+   30 s of speech. Inside each segment, only the 30 ms frames that carry sound are kept: at least
+   -50 dBFS and within 20 dB of the stream's loud frames, with 60 ms kept either side. Each
+   segment's sound is cut into pieces of at most 10 s; pieces under 1.5 s are skipped, and less than
+   3 s in total gives no voice.
+
+   Why the sound gate (found on the owner's first real calls, 2026-12-01): audio under 25 s is one
+   Parakeet segment, so a short call's "them" segment runs over the whole stream, silences and all.
+   The first version took the segment's first 10 s, mostly silence. The three calls with one friend
+   then scored only 0.21–0.59 against each other, and none was recognised. Measured with the real
+   model, 8 s of silence before 2 s of speech dropped the same voice from 0.93 to 0.70. With the gate,
+   the same short-call setup is recognised.
 2. Each stretch becomes a voice vector (CAM++, 512 numbers, L2-normalised). The stretches are grouped
    greedily at cosine 0.4. If the largest group holds under 80 % of the speech, several people spoke,
    and the call keeps "Them".

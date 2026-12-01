@@ -182,7 +182,9 @@ describe("voiceSpeech", () => {
   const RATE = 16_000;
   const pcm = Int16Array.from({ length: 60 * RATE }, (_, i) => (i % 100) * 100);
 
-  it("takes the segments of 1.5 s or more in order, each cut at 10 s, up to 30 s", () => {
+  const seconds = (stretches: Float32Array[]) => stretches.map((s) => Math.round((s.length / RATE) * 100) / 100);
+
+  it("takes the segments' sound of 1.5 s or more in order, a long one in 10 s pieces, up to 30 s", () => {
     const segments = [
       { start: 20, end: 40, text: "c" },
       { start: 0, end: 1, text: "a" },
@@ -190,13 +192,37 @@ describe("voiceSpeech", () => {
       { start: 45, end: 60, text: "d" },
     ];
     const stretches = voiceSpeech(segments, pcm, RATE);
-    expect(stretches.map((s) => s.length / RATE)).toEqual([4, 10, 10]);
-    expect(stretches[0]![0]).toBeCloseTo(pcm[2 * RATE]! / 32768);
+    // Whole 30 ms frames are taken, so each length is within a frame or two of its seconds.
+    const lengths = seconds(stretches);
+    expect(lengths).toHaveLength(4);
+    [4, 10, 10, 6].forEach((want, i) => expect(Math.abs(lengths[i]! - want)).toBeLessThan(0.05));
+    expect(stretches[0]![0]).toBeCloseTo(pcm[Math.ceil((2 * RATE) / 480) * 480]! / 32768);
   });
 
   it("gives nothing for less than 3 s of speech, and stays inside the stream", () => {
     expect(voiceSpeech([{ start: 0, end: 2.5, text: "a" }], pcm, RATE)).toEqual([]);
     expect(voiceSpeech([{ start: 58, end: 70, text: "a" }], pcm, RATE)).toEqual([]);
+  });
+
+  /** `total` seconds of silence (or a hum at `floor`), with a loud sawtooth from `from` to `to` s. */
+  function talkIn(total: number, from: number, to: number, floor = 0): Int16Array {
+    return Int16Array.from({ length: total * RATE }, (_, i) =>
+      i >= from * RATE && i < to * RATE ? (i % 100) * 100 - 5000 : Math.round(floor * 32767 * (i % 2 ? 1 : -1)),
+    );
+  }
+
+  it("leaves out the silence in a segment: a short call's one segment runs over the whole stream, while the other side said 6 s", () => {
+    const stretches = voiceSpeech([{ start: 0, end: 23, text: "all of it" }], talkIn(23, 12, 18), RATE);
+    const total = stretches.reduce((sum, s) => sum + s.length, 0) / RATE;
+    expect(total).toBeGreaterThan(5.9);
+    expect(total).toBeLessThan(6.2); // the speech, and at most a few frames either side of it
+    expect(stretches.every((s) => s.some((x) => x !== 0))).toBe(true);
+  });
+
+  it("leaves out a quiet hum far under the speech, and gives nothing when there is only that", () => {
+    const stretches = voiceSpeech([{ start: 0, end: 20, text: "x" }], talkIn(20, 5, 10, 0.002), RATE);
+    expect(stretches.reduce((sum, s) => sum + s.length, 0) / RATE).toBeLessThan(5.2);
+    expect(voiceSpeech([{ start: 0, end: 20, text: "x" }], talkIn(20, 0, 0, 0.002), RATE)).toEqual([]);
   });
 });
 

@@ -9,13 +9,13 @@ const RATE = 16_000;
 const NOW = new Date("2026-12-01T14:10:00Z");
 
 /**
- * A stand-in for the voice model: each stretch's voice is read off its first sample (a "person" number), as a unit vector at
+ * A stand-in for the voice model: each stretch's voice is read off its first sample's level (0.2 + 0.1 × a "person" number), as a unit vector at
  * person × 90° in two dimensions, so people 0 and 1 are wholly unlike and one person is always alike.
  */
 function fakeEmbedder(log: string[]): Embedder {
   return {
     async embed(samples) {
-      const person = Math.round(samples[0]! * 10);
+      const person = Math.round((Math.abs(samples[0]!) - 0.2) * 10);
       const r = (person * Math.PI) / 2;
       return Float32Array.of(Math.cos(r), Math.sin(r), 0);
     },
@@ -28,7 +28,11 @@ function fakeEmbedder(log: string[]): Embedder {
 /** A call whose other side is `people` speaking in turn, 5 s each, each stretch's samples saying who (`fakeEmbedder`). */
 function call(people: number[], app: string | null = "Zoom"): HeardCall {
   const pcm = new Int16Array(people.length * 5 * RATE);
-  people.forEach((person, i) => pcm.fill(Math.round((person / 10) * 32768), i * 5 * RATE, (i + 1) * 5 * RATE));
+  // Each person's 5 s is a loud tone flipping every sample, at a level that says who: sound, as the call's speech is, not silence.
+  people.forEach((person, i) => {
+    const level = Math.round((0.2 + person / 10) * 32767);
+    for (let at = i * 5 * RATE; at < (i + 1) * 5 * RATE; at++) pcm[at] = at % 2 ? -level : level;
+  });
   const segments = people.map((_, i) => ({ start: i * 5, end: i * 5 + 5, text: `Part ${i + 1}.` }));
   return { pcm, segments, app, startedAt: NOW };
 }

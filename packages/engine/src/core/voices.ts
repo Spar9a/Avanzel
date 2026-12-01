@@ -201,25 +201,64 @@ export function unnamedVoices(index: VoiceIndex): Voice[] {
   return index.voices.filter((v) => v.name === null).sort((a, b) => Date.parse(b.lastHeard) - Date.parse(a.lastHeard));
 }
 
+/** The sound is judged loud or quiet in frames this long (`soundFrames`). */
+const GATE_FRAME_SECONDS = 0.03;
+/** A frame quieter than this (RMS, of full scale; about -50 dBFS) is silence, however quiet the rest of the stream is. */
+const GATE_FLOOR = 0.003;
+/** A frame this far under the stream's loud frames (its 95th percentile RMS; -20 dB) is a pause, a hum or a breath, not speech. */
+const GATE_SHARE = 0.1;
+/** Frames kept either side of a loud one, so that the soft start and end of a word stay. */
+const GATE_HANGOVER = 2;
+
 /**
- * The stretches of the other side's speech to tell its voice by: its segments (seconds on its own stream) in order, those shorter than
- * 1.5 s passed over and each cut at 10 s, until VOICE_SPEECH_SECONDS; none when that adds up to less than MIN_VOICE_SPEECH_SECONDS.
- * Each is floats in [-1, 1] from `pcm` (16-bit samples at `sampleRate`).
+ * Which GATE_FRAME_SECONDS frames of `pcm` carry sound: as loud as GATE_FLOOR, and within GATE_SHARE of the stream's loud frames, with
+ * GATE_HANGOVER frames kept either side. Silence ruins a voice: the model's features are each band's level less its mean over the frames,
+ * so seconds of nothing pull every voice the same way (8 s of silence before 2 s of speech took a voice from 0.93 to 0.70 alike).
+ */
+function soundFrames(pcm: Int16Array, frame: number): boolean[] {
+  const count = Math.floor(pcm.length / frame);
+  const rms = new Float64Array(count);
+  for (let f = 0; f < count; f++) {
+    let sum = 0;
+    for (let i = f * frame; i < (f + 1) * frame; i++) sum += (pcm[i]! / 32768) ** 2;
+    rms[f] = Math.sqrt(sum / frame);
+  }
+  const sorted = Float64Array.from(rms).sort();
+  const loud = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]! : 0;
+  const gate = Math.max(GATE_FLOOR, loud * GATE_SHARE);
+  const keep = new Array<boolean>(count).fill(false);
+  for (let f = 0; f < count; f++) {
+    if (rms[f]! < gate) continue;
+    for (let k = Math.max(0, f - GATE_HANGOVER); k <= Math.min(count - 1, f + GATE_HANGOVER); k++) keep[k] = true;
+  }
+  return keep;
+}
+
+/**
+ * The stretches of the other side's speech to tell its voice by. Within each of its segments (seconds on its own stream), in order, only
+ * the frames that carry sound (`soundFrames`) are taken: a segment is where the speech model heard words, and a short call's one segment
+ * runs over the whole stream, silences and all. Each segment's sound is cut in pieces of 10 s at most, and a piece under 1.5 s is passed
+ * over, until VOICE_SPEECH_SECONDS; none when that adds up to less than MIN_VOICE_SPEECH_SECONDS. Each is floats in [-1, 1] from `pcm`
+ * (16-bit samples at `sampleRate`).
  */
 export function voiceSpeech(segments: readonly TimedText[], pcm: Int16Array, sampleRate = 16_000): Float32Array[] {
+  const frame = Math.round(GATE_FRAME_SECONDS * sampleRate);
+  const keep = soundFrames(pcm, frame);
+  const limit = VOICE_SPEECH_SECONDS * sampleRate;
   const stretches: Float32Array[] = [];
   let total = 0;
   for (const segment of [...segments].sort((a, b) => a.start - b.start)) {
-    if (total >= VOICE_SPEECH_SECONDS * sampleRate) break;
-    const from = Math.max(0, Math.round(segment.start * sampleRate));
-    const to = Math.min(pcm.length, Math.round(segment.end * sampleRate));
-    if (to - from < MIN_STRETCH_SECONDS * sampleRate) continue;
-    const length = Math.min(to - from, MAX_STRETCH_SECONDS * sampleRate, VOICE_SPEECH_SECONDS * sampleRate - total);
-    if (length < MIN_STRETCH_SECONDS * sampleRate) break;
-    const stretch = new Float32Array(length);
-    for (let i = 0; i < length; i++) stretch[i] = pcm[from + i]! / 32768;
-    stretches.push(stretch);
-    total += length;
+    if (total >= limit) break;
+    const first = Math.max(0, Math.ceil((segment.start * sampleRate) / frame));
+    const last = Math.min(keep.length, Math.floor((segment.end * sampleRate) / frame));
+    const sound: number[] = [];
+    for (let f = first; f < last; f++) if (keep[f]) for (let i = f * frame; i < (f + 1) * frame; i++) sound.push(pcm[i]! / 32768);
+    for (let at = 0; at < sound.length && total < limit; at += MAX_STRETCH_SECONDS * sampleRate) {
+      const length = Math.min(sound.length - at, MAX_STRETCH_SECONDS * sampleRate, limit - total);
+      if (length < MIN_STRETCH_SECONDS * sampleRate) continue;
+      stretches.push(Float32Array.from(sound.slice(at, at + length)));
+      total += length;
+    }
   }
   return total >= MIN_VOICE_SPEECH_SECONDS * sampleRate ? stretches : [];
 }
