@@ -4,6 +4,8 @@ import {
   emptyVoices,
   forgetVoice,
   hearVoice,
+  heardOnCall,
+  MAX_VOICE_CALLS,
   MAX_VECTORS,
   nameVoice,
   parseVoices,
@@ -264,5 +266,35 @@ describe("voiceExcerpt", () => {
     expect(long.length).toBeLessThanOrEqual(160);
     expect(long.endsWith("…")).toBe(true);
     expect(long).toMatch(/word\d+…$/);
+  });
+});
+
+describe("heardOnCall", () => {
+  const LIB = "/Users/me/Avanzel";
+
+  it("keeps each call an unnamed voice was the unknown speaker of, once, and naming the voice lets them go", () => {
+    const { index, voice } = hearVoice(emptyVoices(), at(0), CALL, NOW, ids());
+    let kept = heardOnCall(index, voice.id, { library: LIB, capture: "2026-12-01-142241-call" });
+    kept = heardOnCall(kept, voice.id, { library: LIB, capture: "2026-12-01-142241-call" });
+    kept = heardOnCall(kept, voice.id, { library: LIB, capture: "2026-12-02-090000-call" });
+    expect(kept.voices[0]!.calls).toEqual([
+      { library: LIB, capture: "2026-12-01-142241-call" },
+      { library: LIB, capture: "2026-12-02-090000-call" },
+    ]);
+    expect(parseVoices(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+    expect(nameVoice(kept, voice.id, "Anna").voices[0]).not.toHaveProperty("calls");
+  });
+
+  it("keeps the newest MAX_VOICE_CALLS, and nothing for a named voice, a voice gone or a capture id with a path in it", () => {
+    const newId = ids();
+    const { index, voice } = hearVoice(emptyVoices(), at(0), CALL, NOW, newId);
+    let kept = index;
+    for (let i = 0; i < MAX_VOICE_CALLS + 3; i++) kept = heardOnCall(kept, voice.id, { library: LIB, capture: `call-${i}` });
+    expect(kept.voices[0]!.calls).toHaveLength(MAX_VOICE_CALLS);
+    expect(kept.voices[0]!.calls![0]!.capture).toBe("call-3");
+    expect(heardOnCall(kept, "gone", { library: LIB, capture: "x" })).toBe(kept);
+    expect(heardOnCall(kept, voice.id, { library: LIB, capture: "../x" })).toBe(kept);
+    const named = withNamed(emptyVoices(), "Mark", 90, newId);
+    expect(heardOnCall(named, named.voices[0]!.id, { library: LIB, capture: "x" })).toBe(named);
   });
 });

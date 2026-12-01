@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../src/core/config.ts";
 import { NoAgentError, errorLine } from "../../src/core/harness.ts";
 import { Librarian } from "../../src/core/librarian.ts";
+import { CALL_SPEAKER_SOURCE, nameCallSpeaker, withSpeakerNamed } from "../../src/core/call-speaker.ts";
 import { Vault } from "../../src/core/vault.ts";
 import { AvanzelError, type Transcriber, type Transcript } from "../../src/types.ts";
 import { FAKE_AGENT, NOW, binScripts, write } from "./helpers.ts";
@@ -880,5 +881,64 @@ describe("captureCall", () => {
     const prompts = runs().map((run) => run.prompt);
     expect(prompts.filter((prompt) => prompt.includes("This capture is a call."))).toHaveLength(1);
     expect(prompts).toHaveLength(2); // the plain thought's prompt has no call note
+  });
+});
+
+describe("naming a call's unknown speaker later", () => {
+  const transcript = "[00:00] You: Shall we ship on Friday?\n\n[00:03] Unknown speaker: Yes: I will send the contract.\n\n[00:09] You: Unknown speaker, thanks.\n";
+  const callOf = () => librarian.captureCall({ transcript, app: "Zoom", startedAt: NOW, seconds: 60, speaker: "Unknown speaker" });
+
+  it("names each line of the other side and the speaker field, nothing else", () => {
+    const text = read(callOf().path);
+    const named = withSpeakerNamed(text, "Anna Petrova")!;
+    expect(named).toContain("speaker: Anna Petrova\n---\n");
+    expect(named).toContain("[00:03] Anna Petrova: Yes: I will send the contract.");
+    expect(named).toContain("[00:09] You: Unknown speaker, thanks."); // words that happen to say it stay
+    expect(named).not.toContain("speaker: Unknown speaker");
+    expect(withSpeakerNamed(named, "Mark")).toBeNull(); // no unknown speaker left
+  });
+
+  it("names a call still in the inbox in place, leaving no note: its filing has the name", () => {
+    const call = callOf();
+    const { capture, note } = nameCallSpeaker(vault, call.id, "Anna Petrova", NOW);
+    expect(capture).toBe(call.path);
+    expect(note).toBeNull();
+    expect(read(call.path)).toContain("[00:03] Anna Petrova: Yes");
+    expect(vault.pending()).toEqual([call.path]);
+  });
+
+  it("names a call filed already, and leaves a note asking the agent to bring its pages up to date and link the person", async () => {
+    const call = callOf();
+    await librarian.file();
+    const filed = vault.archivePath(call.path);
+    expect(read(filed)).toContain("Unknown speaker: Yes");
+    const { capture, note } = nameCallSpeaker(vault, call.id, " Anna:\nPetrova ", NOW);
+    expect(capture).toBe(filed);
+    expect(read(filed)).toContain("[00:03] Anna Petrova: Yes");
+    expect(note?.source).toBe(CALL_SPEAKER_SOURCE);
+    const text = read(note!.path);
+    expect(text).toContain(`source: ${CALL_SPEAKER_SOURCE}\n`);
+    expect(text).toContain(`call: ${call.id}\nspeaker: Anna Petrova\n`);
+    expect(text).toContain(`The other person on the call [[${call.id}]] was Anna Petrova.`);
+
+    const runs = recordRuns();
+    await librarian.file();
+    const [prompt] = runs().map((run) => run.prompt);
+    expect(prompt).toContain("This capture names the other person on a call filed earlier.");
+    expect(prompt).toContain(`\`${vault.relativePath(filed)}\``);
+    expect(prompt).toContain(`they cite [[${call.id}]]`);
+    expect(prompt).toContain("“Anna Petrova”");
+    expect(prompt).toContain("Don't write a second meeting page");
+    expect(prompt).not.toContain("This capture is a call.");
+  });
+
+  it("does nothing for a capture that is gone, an id with a path in it, an empty name, or a call with no unknown speaker", () => {
+    expect(nameCallSpeaker(vault, "2026-01-01-000000-gone", "Anna", NOW)).toEqual({ capture: null, note: null });
+    expect(nameCallSpeaker(vault, "../inbox/x", "Anna", NOW)).toEqual({ capture: null, note: null });
+    const call = callOf();
+    expect(nameCallSpeaker(vault, call.id, " : ", NOW)).toEqual({ capture: null, note: null });
+    nameCallSpeaker(vault, call.id, "Anna", NOW);
+    expect(nameCallSpeaker(vault, call.id, "Mark", NOW)).toEqual({ capture: null, note: null });
+    expect(read(call.path)).toContain("Anna: Yes");
   });
 });

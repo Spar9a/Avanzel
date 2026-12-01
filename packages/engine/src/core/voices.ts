@@ -47,6 +47,15 @@ export interface VoiceHeard {
   maybe?: string;
 }
 
+/** A call whose transcript called a voice "Unknown speaker": its library (the folder) and its capture's id, to name it once it is named. */
+export interface VoiceCall {
+  library: string;
+  capture: string;
+}
+
+/** The calls kept per unnamed voice, the newest: naming it brings these up to date (`nameCallSpeaker`). */
+export const MAX_VOICE_CALLS = 20;
+
 export interface Voice {
   id: string;
   /** Who it is, once the owner said; null for an "Unknown speaker". */
@@ -57,6 +66,8 @@ export interface Voice {
   lastHeard: string;
   /** For an unnamed voice: the call it was last heard on. */
   heard?: VoiceHeard;
+  /** For an unnamed voice: the calls whose transcripts call it "Unknown speaker", oldest first (`heardOnCall`). */
+  calls?: VoiceCall[];
 }
 
 export interface VoiceIndex {
@@ -102,10 +113,34 @@ export function parseVoices(raw: unknown): VoiceIndex {
     if (!length || vectors.some((x) => x.length !== length)) continue;
     const name = typeof v.name === "string" && voiceName(v.name) ? voiceName(v.name) : null;
     const heard = name === null ? parseHeard(v.heard) : undefined;
+    const calls = name === null && Array.isArray(v.calls) ? v.calls.filter(isVoiceCall).slice(-MAX_VOICE_CALLS) : [];
     ids.add(v.id);
-    voices.push({ id: v.id, name, vectors: vectors.slice(-MAX_VECTORS), firstHeard: v.firstHeard, lastHeard: v.lastHeard, ...(heard ? { heard } : {}) });
+    voices.push({
+      id: v.id,
+      name,
+      vectors: vectors.slice(-MAX_VECTORS),
+      firstHeard: v.firstHeard,
+      lastHeard: v.lastHeard,
+      ...(heard ? { heard } : {}),
+      ...(calls.length ? { calls } : {}),
+    });
   }
   return { version: 1, voices };
+}
+
+const isVoiceCall = (raw: unknown): raw is VoiceCall =>
+  isRecord(raw) && typeof raw.library === "string" && raw.library !== "" && typeof raw.capture === "string" && /^[\w.-]+$/.test(raw.capture);
+
+/**
+ * The unnamed voice `id` was the "Unknown speaker" of `call`: it is kept with the voice (each once, MAX_VOICE_CALLS at most, the oldest
+ * going first), so that naming the voice names that call too. Unchanged for a named voice, or one that isn't there.
+ */
+export function heardOnCall(index: VoiceIndex, id: string, call: VoiceCall): VoiceIndex {
+  const voice = index.voices.find((v) => v.id === id);
+  if (!voice || voice.name !== null || !isVoiceCall(call)) return index;
+  const others = (voice.calls ?? []).filter((c) => c.library !== call.library || c.capture !== call.capture);
+  const calls = [...others, { library: call.library, capture: call.capture }].slice(-MAX_VOICE_CALLS);
+  return { ...index, voices: index.voices.map((v) => (v.id === id ? { ...v, calls } : v)) };
 }
 
 /** How close `vector` is to `voice`: its closest kept vector's cosine. */
@@ -187,7 +222,7 @@ export function nameVoice(index: VoiceIndex, id: string, name: string): VoiceInd
     const lastHeard = Date.parse(voice.lastHeard) > Date.parse(same.lastHeard) ? voice.lastHeard : same.lastHeard;
     return { ...index, voices: index.voices.filter((v) => v.id !== id).map((v) => (v.id === same.id ? { ...merged, lastHeard } : v)) };
   }
-  const { heard: _heard, ...rest } = voice;
+  const { heard: _heard, calls: _calls, ...rest } = voice;
   return { ...index, voices: index.voices.map((v) => (v.id === id ? { ...rest, name: clean } : v)) };
 }
 

@@ -29,6 +29,11 @@ export interface FilePromptOptions {
   attachments?: readonly string[];
   /** The capture is a call: a transcript of two streams, "You" and "Them". */
   call?: boolean;
+  /**
+   * The capture names the other person on a call filed earlier (`nameCallSpeaker`): the call's capture, library-relative, and the name
+   * the owner gave the voice.
+   */
+  speaker?: { call: string; name: string } | null;
   /** The capture is a note left by one of the owner's other agents, named as it named itself (its `agent:` field). */
   agent?: string | null;
   /** The names and terms of the owner's dictionary, spelt as they want them (never the words they were heard as). */
@@ -82,6 +87,21 @@ const CALL =
   "\"Meetings\" heading in `index.md`). On it put what was decided and who promised what, as `- [ ]` lines that name " +
   "the owner of each. Link the people by [[wikilink]] and update their pages, citing the capture. Never write the " +
   "transcript out in full on the page. When you do not know a speaker's name, say so rather than guessing.";
+
+// Self-contained, as CALL is. The owner named a voice ("Unknown speaker") after its call was filed: the pages filed from the call are
+// brought up to date, not filed again.
+function speakerNote(callRel: string, speaker: string): string {
+  // The name is the owner's, typed in a field: in quotes it can't close, so it reads as a name, never as a sentence of the prompt.
+  const name = plainLine(speaker).replaceAll("$", "").replace(/[`"“”„«»]/g, "'").slice(0, MAX_AGENT_NAME);
+  const id = callRel.replace(/^.*\//, "").replace(/\.md$/, "");
+  return (
+    `This capture names the other person on a call filed earlier. That call's transcript, \`${callRel}\`, said "Unknown speaker", ` +
+    `and now says “${name}”. Find the pages filed from that call (they cite [[${id}]]). Wherever they say the other person was unknown, ` +
+    `write “${name}” and link them as a [[wikilink]] to their person page; make that page if there is none, and put the meeting on it, ` +
+    "citing the call. Update the promises and tasks that were the unknown speaker's to name them. Don't write a second meeting page, and " +
+    "don't change the transcript."
+  );
+}
 
 // Self-contained: libraries made before agents could leave notes keep their old AGENTS.md.
 const MAX_AGENT_NAME = 60;
@@ -253,6 +273,7 @@ export function filePrompt(
     attachments = [],
     call = false,
     agent = null,
+    speaker = null,
     names = [],
     instructions = null,
     continues = null,
@@ -276,6 +297,7 @@ export function filePrompt(
     notes.push(`This capture has screenshots: ${attachments.join(", ")}. Open them to see what the owner was looking at.`);
   }
   if (call) notes.push(CALL);
+  if (speaker) notes.push(speakerNote(speaker.call, speaker.name));
   if (agent) notes.push(agentNote(agent));
   if (files) notes.push(FILES);
   const spelled = boundedNames(names);

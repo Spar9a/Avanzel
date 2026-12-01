@@ -30,6 +30,8 @@ import {
 } from "./harness.ts";
 import { createInside, lstatOrNull, realFoldersTo, removeInside, replaceInside, writeInside } from "./inside.ts";
 import { parseDictionary } from "./dictionary.ts";
+import { CALL_SPEAKER_SOURCE } from "./call-speaker.ts";
+import { voiceName } from "./voices.ts";
 import { findNotes, type FoundNote } from "./notes-find.ts";
 import {
   addAvanzelPages,
@@ -863,6 +865,7 @@ export class Librarian {
     const foldersBefore = this.#topLevelFolders();
     const found = this.#foundNotes(original.toString("utf8"), now);
     const call = this.#isCall(original.toString("utf8"));
+    const speaker = this.#speakerOf(original.toString("utf8"));
     const agent = this.#agentOf(original.toString("utf8"));
     // An agent's note speaks with the agent's voice only: what the owner's own captures can ask of a filing (a page to
     // continue, files they added) is not read from it.
@@ -872,6 +875,7 @@ export class Librarian {
       attachments,
       call,
       agent,
+      speaker,
       continues,
       files,
       names: parseDictionary(this.settings.voice.dictionary).map((entry) => entry.term),
@@ -1089,6 +1093,19 @@ export class Librarian {
   #isCall(captureText: string): boolean {
     const [frontmatter] = splitFrontmatter(captureText);
     return frontmatterFields(frontmatter).get("source") === "call";
+  }
+
+  /**
+   * The call a `call-speaker` capture names the other person on (`nameCallSpeaker`): the call's capture as filed, library-relative, and
+   * the name. Null for any other capture, or one whose `call` isn't a capture id, so that a field never points the agent elsewhere.
+   */
+  #speakerOf(captureText: string): { call: string; name: string } | null {
+    const [frontmatter] = splitFrontmatter(captureText);
+    const fields = frontmatterFields(frontmatter);
+    const id = fields.get("call") ?? "";
+    const name = voiceName(fields.get("speaker") ?? "");
+    if (fields.get("source") !== CALL_SPEAKER_SOURCE || !/^[\w.-]+$/.test(id) || !name) return null;
+    return { call: this.vault.relativePath(this.vault.archivePath(join(this.vault.inbox, `${id}.md`))), name };
   }
 
   /** Which of the owner's agents left the capture (its `agent:` field), or null when its `source` is not `agent`. */
