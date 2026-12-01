@@ -34,7 +34,9 @@ to 30 seconds of their speech with the voices it knows, on this Mac. The first c
 voice model (about 30 MB). A voice it knows puts
 their name in the notes in place of "Them". A new voice is written as "Unknown speaker", and Library
 asks who you spoke with, one call at a time. You name them once, and later calls know them; *Forget
-this voice* drops it instead. It names only one-to-one calls: when several people speak on the other
+this voice* drops it instead. Naming them also fixes the calls they were unknown on: each transcript
+gets their name, and for a call already filed, your agent updates its meeting page and links their
+person page (making one if needed). It names only one-to-one calls: when several people speak on the other
 side, the notes keep "Them".
 
 Voices are biometric data, so they never go into your library. They are kept in Avanzel's own

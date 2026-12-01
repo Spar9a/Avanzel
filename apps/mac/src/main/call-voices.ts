@@ -10,6 +10,7 @@ import {
   emptyVoices,
   forgetVoice,
   hearVoice,
+  heardOnCall,
   nameVoice,
   parseVoices,
   unnamedVoices,
@@ -18,6 +19,7 @@ import {
   voiceSpeech,
   withoutStaleVoices,
   type TimedText,
+  type VoiceCall,
   type VoiceIndex,
 } from "@avanzel/engine";
 import type { VoiceAsk } from "../shared/ipc.ts";
@@ -69,11 +71,11 @@ export class CallVoices {
   }
 
   /**
-   * Whose voice the other side of `call` was: the name it is kept under, "Unknown speaker" for one no one has named (kept, for Library to
-   * ask about), or null when it isn't told: the other side said too little, several people spoke there, or the model
+   * Whose voice the other side of `call` was (`label`): the name it is kept under, or "Unknown speaker" for one no one has named (kept,
+   * for Library to ask about), with the voice's id, which `heardOn` keeps the call's capture with; or null when it isn't told: the other side said too little, several people spoke there, or the model
    * isn't here. Never throws: a call's notes never wait on its voice.
    */
-  async tell(call: HeardCall): Promise<string | null> {
+  async tell(call: HeardCall): Promise<{ label: string; voiceId: string } | null> {
     const stretches = voiceSpeech(call.segments, call.pcm);
     if (stretches.length === 0) return null;
     let embedder: Embedder | null = null;
@@ -85,9 +87,9 @@ export class CallVoices {
       const vector = callVoice(voices);
       if (!vector) return null; // several voices: no one name fits them
       const heard = { at: call.startedAt.toISOString(), app: call.app, excerpt: voiceExcerpt(call.segments.map((s) => s.text)) };
-      const { index, label } = hearVoice(this.index, vector, heard, this.host.now(), () => randomUUID());
+      const { index, label, voice } = hearVoice(this.index, vector, heard, this.host.now(), () => randomUUID());
       this.save(index);
-      return label;
+      return { label, voiceId: voice.id };
     } catch (error) {
       console.warn("call voice", error);
       return null;
@@ -115,17 +117,25 @@ export class CallVoices {
     return { named, unnamed: this.index.voices.length - named };
   }
 
+  /** The unnamed voice `voiceId` was the "Unknown speaker" of `call` (its library and capture id): naming the voice names that call too. */
+  heardOn(voiceId: string, call: VoiceCall): void {
+    const next = heardOnCall(this.index, voiceId, call);
+    if (next !== this.index) this.save(next);
+  }
+
   /**
-   * The voice `id` is `name` from now on (joined to a voice of that name already kept). False for an empty name or a voice gone: the
-   * windows are told all the same, so a question whose Save name waits on main's answer is usable again.
+   * The voice `id` is `name` from now on (joined to a voice of that name already kept), and the calls whose transcripts called it "Unknown
+   * speaker" come back, for the caller to name them (`nameCallSpeaker`). Null for an empty name or a voice gone: the windows are told all
+   * the same, so a question whose Save name waits on main's answer is usable again.
    */
-  name(id: string, name: string): boolean {
-    if (!voiceName(name) || !this.index.voices.some((v) => v.id === id)) {
+  name(id: string, name: string): VoiceCall[] | null {
+    const voice = this.index.voices.find((v) => v.id === id);
+    if (!voiceName(name) || !voice) {
       this.host.changed();
-      return false;
+      return null;
     }
     this.save(nameVoice(this.index, id, name));
-    return true;
+    return voice.calls ?? [];
   }
 
   /** The voice `id` is forgotten. */

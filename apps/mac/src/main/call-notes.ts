@@ -4,7 +4,7 @@
 // owns the call. A call is not a recording (`Controller.recording`): while one runs no thought starts (`refuse`).
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { idStamp, type CallCapture, type TimedText, type Transcriber } from "@avanzel/engine";
+import { idStamp, UNKNOWN_SPEAKER, type CallCapture, type TimedText, type Transcriber } from "@avanzel/engine";
 import type { CardAction } from "../shared/ipc.ts";
 import type { Problem } from "../shared/problems.ts";
 import { CallSession, NoSpeechError, type CallMeta } from "./call-session.ts";
@@ -153,7 +153,9 @@ export interface CallHost {
    * Whose voice the other side of a call was ("Remember voices", `CallVoices.tell`): a name, "Unknown speaker", or null when it isn't
    * told. Optional: a host without it leaves every call's other side "Them".
    */
-  tellVoice?(call: { pcm: Int16Array; segments: TimedText[]; app: string | null; startedAt: Date }): Promise<string | null>;
+  tellVoice?(call: { pcm: Int16Array; segments: TimedText[]; app: string | null; startedAt: Date }): Promise<{ label: string; voiceId: string } | null>;
+  /** The call's capture is written at `capturePath`, and its other side was the unnamed voice `voiceId`: naming it later names this call. */
+  voiceOnCapture?(voiceId: string, capturePath: string): void;
   /** The capsule's listening card for the call, which began at `startedAt` (Date.now()). */
   listening(startedAt: number): void;
   /**
@@ -391,8 +393,13 @@ export class CallNotes {
       const started = performance.now();
       const session = new CallSession({ dir, ...meta });
       const tellVoice = host.tellVoice?.bind(host);
+      let told: { label: string; voiceId: string } | null = null;
+      const tellThem = async (pcm: Int16Array, segments: TimedText[]) => {
+        told = await tellVoice!({ pcm, segments, app: meta.app, startedAt: meta.startedAt });
+        return told?.label ?? null;
+      };
       const { transcript, seconds, themHeard, speaker } = await session.finish(await host.transcriber(), new Date(), {
-        ...(tellVoice ? { tellThem: (pcm, segments) => tellVoice({ pcm, segments, app: meta.app, startedAt: meta.startedAt }) } : {}),
+        ...(tellVoice ? { tellThem } : {}),
       });
       const text = themHeard ? transcript : `${THEM_NOT_HEARD}\n\n${transcript}`;
       const capturePath = await host.captureCall({
@@ -402,6 +409,15 @@ export class CallNotes {
         seconds,
         ...(speaker ? { speaker } : {}),
       });
+      // An unknown speaker's call is kept with their voice, so that naming them names it too. Never in the way of the notes.
+      const heard = told as { label: string; voiceId: string } | null;
+      if (heard && speaker === UNKNOWN_SPEAKER) {
+        try {
+          host.voiceOnCapture?.(heard.voiceId, capturePath);
+        } catch (error) {
+          console.warn("call voice", error);
+        }
+      }
       rmSync(dir, { recursive: true, force: true });
       if (this.kept === dir) this.kept = null;
       this.forgetCutShort(dir);

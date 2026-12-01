@@ -64,6 +64,8 @@ import {
   VOICE_MODEL,
   VOICE_MODEL_FILE,
   SpeakerEmbedder,
+  nameCallSpeaker,
+  voiceName,
   writeWav,
   type AgentCheck,
   type Capture,
@@ -2900,6 +2902,13 @@ export class Controller {
       // The app's everyday name (`callAppName`), so a folder an older Avanzel left with "zoom.us" reads "Zoom" too.
       captureCall: async (call) => (await this.librarian()).captureCall({ ...call, ...(call.app ? { app: callAppName(call.app) } : {}) }).path,
       tellVoice: (call) => this.voices.tell({ ...call, app: call.app ? callAppName(call.app) : null }),
+      // The capture is written in the open library's inbox (`captureCall`): its id is what naming the voice later names.
+      voiceOnCapture: (voiceId, capturePath) => {
+        const vault = this.vault;
+        if (vault && path.dirname(capturePath) === vault.inbox) {
+          this.voices.heardOn(voiceId, { library: vault.root, capture: path.basename(capturePath, path.extname(capturePath)) });
+        }
+      },
       listening: (startedAt) => {
         void this.voiceModelDir(); // the voice model, downloaded while the call runs if it isn't here, for its voice at the end
         this.callCard = {
@@ -2942,6 +2951,32 @@ export class Controller {
         );
       },
     };
+  }
+
+  /**
+   * Library's Save name: the voice `id` is `name` from now on, and so is every call whose transcript called it "Unknown speaker"
+   * (`nameCallSpeaker`), under its library's lock, so that no filing moves the capture meanwhile. A call still in the inbox is filed with
+   * the name in it; one filed already leaves a note for the agent, which brings its pages up to date and links the person, filed in the
+   * open library as the file mode says (`afterCapture`), and in another library at its next review. A call that can't be named (its
+   * library gone, say) doesn't keep the others from being named.
+   */
+  private async nameVoice(id: string, name: string): Promise<void> {
+    const calls = this.voices.name(id, name);
+    const clean = voiceName(name);
+    if (!calls?.length || !clean) return;
+    for (const call of calls) {
+      try {
+        const open = this.vault?.root === call.library ? this.vault : null;
+        const vault = open ?? (existsSync(call.library) ? new Vault(call.library) : null);
+        if (!vault) continue;
+        const { note } = await vault.withLock(() => nameCallSpeaker(vault, call.capture, clean));
+        if (note && open && this.vault === open) this.afterCapture(note.path, `The other person on the call was ${clean}.`, null);
+      } catch (error) {
+        console.warn("name call speaker", call.capture, error);
+      }
+    }
+    this.pagesVersion += 1;
+    this.refreshPanel();
   }
 
   /** Settings → General's Forget all voices: every voice kept is forgotten, and the windows say so. */
@@ -5777,7 +5812,7 @@ export class Controller {
     // Library's question about a voice heard on a call: its name ("voice-name:<id>\n<name>"), or Forget this voice. The panel stays.
     if (action.startsWith("voice-name:")) {
       const [id = "", name = ""] = action.slice(11).split("\n");
-      return void this.voices.name(id, name);
+      return void this.nameVoice(id, name);
     }
     if (action.startsWith("voice-forget:")) return this.voices.forget(action.slice(13));
     // A file a page names (a video, a screenshot), opened in the app the Mac opens it with. The panel keeps where it was, for the return.

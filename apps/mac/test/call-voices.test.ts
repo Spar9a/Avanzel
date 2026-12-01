@@ -55,16 +55,16 @@ function setup(opts: { embedder?: Embedder | null | "throws" } = {}) {
 describe("CallVoices", () => {
   it("keeps a new voice as an unknown speaker, asks about it, and knows it once named", async () => {
     const { voices, file, log, state } = setup();
-    expect(await voices.tell(call([0, 0]))).toBe(UNKNOWN_SPEAKER);
+    expect((await voices.tell(call([0, 0])))?.label).toBe(UNKNOWN_SPEAKER);
     expect(log).toEqual(["released"]); // the model goes once the call is told
     const [ask] = voices.asks();
     expect(ask).toMatchObject({ app: "Zoom", heardAt: NOW.toISOString(), excerpt: "Part 1. Part 2." });
     expect(state.changes).toBe(1);
 
-    expect(voices.name(ask!.id, "Mark")).toBe(true);
+    expect(voices.name(ask!.id, "Mark")).toEqual([]); // no call was kept with it here
     expect(voices.asks()).toEqual([]);
     expect(voices.counts()).toEqual({ named: 1, unnamed: 0 });
-    expect(await voices.tell(call([0]))).toBe("Mark");
+    expect((await voices.tell(call([0])))?.label).toBe("Mark");
     expect(new CallVoices(file, setup().host).counts()).toEqual({ named: 1, unnamed: 0 }); // it was kept on disk
   });
 
@@ -90,7 +90,7 @@ describe("CallVoices", () => {
     const { voices } = setup();
     for (let person = 0; person < MAX_VOICE_ASKS + 1; person++) {
       // people 0..3 at 90° apart in two dimensions: 0 and 2 (and 1 and 3) are opposite, never alike
-      expect(await voices.tell(call([person]))).toBe(UNKNOWN_SPEAKER);
+      expect((await voices.tell(call([person])))?.label).toBe(UNKNOWN_SPEAKER);
     }
     const asks = voices.asks();
     expect(asks).toHaveLength(MAX_VOICE_ASKS);
@@ -111,10 +111,27 @@ describe("CallVoices", () => {
     await voices.tell(call([0]));
     const [ask] = voices.asks();
     const before = state.changes;
-    expect(voices.name(ask!.id, "  ")).toBe(false);
-    expect(voices.name("gone", "Mark")).toBe(false);
+    expect(voices.name(ask!.id, "  ")).toBeNull();
+    expect(voices.name("gone", "Mark")).toBeNull();
     expect(state.changes).toBe(before + 2); // the windows hear of it, so a waiting Save name is usable again
     expect(voices.asks()).toHaveLength(1);
+  });
+
+  it("keeps the calls an unknown voice was heard on, and gives them back as it is named, every one of them, once", async () => {
+    const { voices } = setup();
+    const first = await voices.tell(call([0]));
+    voices.heardOn(first!.voiceId, { library: "/lib", capture: "2026-12-01-100000-a" });
+    const again = await voices.tell(call([0])); // the same voice on a later call: still unknown
+    expect(again?.voiceId).toBe(first!.voiceId);
+    voices.heardOn(again!.voiceId, { library: "/lib", capture: "2026-12-02-100000-b" });
+    expect(voices.name(first!.voiceId, "Mark")).toEqual([
+      { library: "/lib", capture: "2026-12-01-100000-a" },
+      { library: "/lib", capture: "2026-12-02-100000-b" },
+    ]);
+    // Named, it keeps no calls to name: a later call has the name already.
+    const known = await voices.tell(call([0]));
+    voices.heardOn(known!.voiceId, { library: "/lib", capture: "2026-12-03-100000-c" });
+    expect(voices.counts()).toEqual({ named: 1, unnamed: 0 });
   });
 
   it("reads a broken file as no voices", () => {

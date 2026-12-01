@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { AvanzelError, defaultSettings, Librarian, Vault, type TimedText, type Transcriber } from "@avanzel/engine";
+import { AvanzelError, defaultSettings, Librarian, UNKNOWN_SPEAKER, Vault, type TimedText, type Transcriber } from "@avanzel/engine";
 import { CALL_RUNNING_LINE } from "../src/shared/transcribing.ts";
 import {
   CALL_CONSENT_DIALOG,
@@ -243,8 +243,10 @@ describe("call notes", () => {
     const asked: { app: string | null; startedAt: Date; segments: number }[] = [];
     t.host.tellVoice = async (call) => {
       asked.push({ app: call.app, startedAt: call.startedAt, segments: call.segments.length });
-      return "Mark";
+      return { label: "Mark", voiceId: "v-mark" };
     };
+    const kept: string[] = [];
+    t.host.voiceOnCapture = (voiceId) => kept.push(voiceId);
     await t.calls.start("Zoom");
     t.mic(floats(2, 0.5), false);
     await t.calls.stop();
@@ -254,6 +256,7 @@ describe("call notes", () => {
     const note = readFileSync(path.join(t.vault.inbox, t.inbox()[0]!), "utf8");
     expect(note).toContain("speaker: Mark\n");
     expect(note).toContain("Mark: Yes, the budget is ready.");
+    expect(kept).toEqual([]); // a known voice's call has its name already: nothing to name later
     expect(note).not.toContain("Them:");
   });
 
@@ -272,6 +275,18 @@ describe("call notes", () => {
     await t.calls.stop();
     t.taps[0]!.opts.onLevel?.(0.9); // the helper's last bytes, after Stop
     expect(heard).toHaveLength(2);
+  });
+
+  it("keeps an unknown speaker's call with their voice, by the capture it wrote, so that naming them names it", async () => {
+    const t = await setup();
+    t.host.tellVoice = async () => ({ label: UNKNOWN_SPEAKER, voiceId: "v-new" });
+    const kept: [string, string][] = [];
+    t.host.voiceOnCapture = (voiceId, capturePath) => kept.push([voiceId, capturePath]);
+    await t.calls.start("Zoom");
+    t.mic(floats(2, 0.5), false);
+    await t.calls.stop();
+    expect(kept).toEqual([["v-new", t.filed[0]!.path]]);
+    expect(readFileSync(t.filed[0]!.path, "utf8")).toContain("Unknown speaker: Yes, the budget is ready.");
   });
 
   it("puts the not-heard line first when the other side is silent", async () => {
