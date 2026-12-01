@@ -16,8 +16,10 @@ other person of a one-to-one call:
 3. The group's centroid is compared with the voices kept. At cosine 0.6 or more it is that voice. A
    named voice's name replaces "Them" on every line of the other side, and goes into the capture's
    `speaker` field. Any other voice is kept as unnamed, and the lines say "Unknown speaker".
-4. Library asks about each unnamed voice (at most three, newest first). The question gives the app,
-   the time, the first words they said, and a suggested name when a named voice scored 0.45 or more.
+4. Library asks about one unnamed voice at a time, the newest first. The question gives the app, the
+   time, the first words they said, and the name of a named voice that scored 0.45 or more. That name
+   is only mentioned; the field starts empty, so a guess is never one press from joining a stranger's
+   voice to someone else's.
    **Save name** names the voice. When that name is already kept, the two join as one person.
    **Forget this voice** drops it. The evening review's notification adds a line when voices are
    waiting.

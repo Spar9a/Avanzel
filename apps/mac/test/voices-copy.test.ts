@@ -13,8 +13,8 @@ describe("the words about voices", () => {
   });
 
   it("ask who was on the call, by its app when it is known", () => {
-    expect(voiceQuestion({ app: "Zoom", heardAt: TODAY }, NOW)).toBe("Who was on the Zoom call at 14:10?");
-    expect(voiceQuestion({ app: null, heardAt: EARLIER }, NOW)).toBe("Who was on the call on 30 Nov at 09:05?");
+    expect(voiceQuestion({ app: "Zoom", heardAt: TODAY }, NOW)).toBe("Who did you speak with on the Zoom call at 14:10?");
+    expect(voiceQuestion({ app: null, heardAt: EARLIER }, NOW)).toBe("Who did you speak with on the call on 30 Nov at 09:05?");
   });
 
   it("quote what the voice said and the name it sounded like, then say what naming does", () => {
@@ -36,11 +36,10 @@ describe("the words about voices", () => {
 
   it("tell Settings what Remember voices does, who it knows, and that turning it off forgets them", () => {
     const off = rememberVoicesLine(false, { named: 0, unnamed: 0 });
-    expect(off).toContain("Voices stay on this Mac, never in your library.");
-    expect(off).toMatch(/Turning this off forgets them\.$/);
-    expect(rememberVoicesLine(true, { named: 0, unnamed: 0 })).toContain("It knows no one yet.");
-    expect(rememberVoicesLine(true, { named: 1, unnamed: 2 })).toContain("It knows 1 person. 2 voices wait for a name in Library.");
-    expect(rememberVoicesLine(true, { named: 3, unnamed: 1 })).toContain("It knows 3 people. 1 voice waits for a name in Library.");
+    expect(off).toBe("After a one-to-one call, Avanzel names the person you spoke with by their voice. Voices stay on this Mac, never in your library.");
+    expect(rememberVoicesLine(true, { named: 0, unnamed: 0 })).toContain("Avanzel knows no one by voice yet. Turning this off forgets them.");
+    expect(rememberVoicesLine(true, { named: 1, unnamed: 2 })).toContain("Avanzel knows 1 person by voice. 2 voices wait for a name in Library.");
+    expect(rememberVoicesLine(true, { named: 3, unnamed: 1 })).toContain("Avanzel knows 3 people by voice. 1 voice waits for a name in Library.");
   });
 
   it("never exclaim", () => {

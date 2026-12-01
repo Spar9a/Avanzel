@@ -119,9 +119,15 @@ export class CallVoices {
     return { named, unnamed: this.index.voices.length - named };
   }
 
-  /** The voice `id` is `name` from now on (joined to a voice of that name already kept). False for an empty name or a voice gone. */
+  /**
+   * The voice `id` is `name` from now on (joined to a voice of that name already kept). False for an empty name or a voice gone: the
+   * windows are told all the same, so a question whose Save name waits on main's answer is usable again.
+   */
   name(id: string, name: string): boolean {
-    if (!voiceName(name) || !this.index.voices.some((v) => v.id === id)) return false;
+    if (!voiceName(name) || !this.index.voices.some((v) => v.id === id)) {
+      this.host.changed();
+      return false;
+    }
     this.save(nameVoice(this.index, id, name));
     return true;
   }

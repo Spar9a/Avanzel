@@ -112,11 +112,14 @@ describe("CallVoices", () => {
   });
 
   it("refuses an empty name or a voice that isn't there", async () => {
-    const { voices } = setup();
+    const { voices, state } = setup();
     await voices.tell(call([0]));
     const [ask] = voices.asks();
+    const before = state.changes;
     expect(voices.name(ask!.id, "  ")).toBe(false);
     expect(voices.name("gone", "Mark")).toBe(false);
+    expect(state.changes).toBe(before + 2); // the windows hear of it, so a waiting Save name is usable again
+    expect(voices.asks()).toHaveLength(1);
   });
 
   it("reads a broken file as no voices", () => {

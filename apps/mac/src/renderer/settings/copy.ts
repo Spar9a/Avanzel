@@ -857,12 +857,13 @@ export const CLASH_BODY = "Its notes stay where they are and weren't studied. Re
 
 /**
  * What Settings → General says under Remember voices: what it does and where the voices stay, then, while it is on, who it knows and
- * how many voices wait for a name in Library; and that turning it off forgets them.
+ * how many voices wait for a name in Library, and that turning it off forgets them.
  */
 export function rememberVoicesLine(on: boolean, voices: { named: number; unnamed: number }): string {
-  const what = "After a call, Avanzel puts a name on the other person by their voice. Voices stay on this Mac, never in your library.";
-  if (!on) return `${what} Turning this off forgets them.`;
-  const known = voices.named === 0 ? "It knows no one yet." : `It knows ${voices.named} ${voices.named === 1 ? "person" : "people"}.`;
+  const what = "After a one-to-one call, Avanzel names the person you spoke with by their voice. Voices stay on this Mac, never in your library.";
+  if (!on) return what;
+  const known =
+    voices.named === 0 ? "Avanzel knows no one by voice yet." : `Avanzel knows ${voices.named} ${voices.named === 1 ? "person" : "people"} by voice.`;
   const waiting = voices.unnamed === 0 ? "" : ` ${voices.unnamed} ${voices.unnamed === 1 ? "voice waits" : "voices wait"} for a name in Library.`;
   return `${what} ${known}${waiting} Turning this off forgets them.`;
 }

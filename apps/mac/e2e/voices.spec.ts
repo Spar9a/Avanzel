@@ -22,7 +22,7 @@ function withAVoice(): string {
 }
 
 const voicesIn = (userData: string) => JSON.parse(readFileSync(path.join(userData, "voices.json"), "utf8")).voices as { name: string | null }[];
-const question = (panel: Page) => panel.getByRole("status").filter({ hasText: "Who was on the Zoom call at 14:10?" });
+const question = (panel: Page) => panel.getByRole("status").filter({ hasText: "Who did you speak with on the Zoom call at 14:10?" });
 
 test("(a) Library asks who an unnamed voice was, and Save name names it for later calls", async () => {
   const userData = withAVoice();
@@ -41,7 +41,7 @@ test("(a) Library asks who an unnamed voice was, and Save name names it for late
   expect((await panelSnapshot(app)).voiceAsks).toEqual([]);
   await call(app, "hidePanel");
   const settings = await openSettings(app);
-  await expect(paneOf(settings, "General").getByText(/It knows 1 person\./)).toBeVisible();
+  await expect(paneOf(settings, "General").getByText(/Avanzel knows 1 person by voice\./)).toBeVisible();
   await app.close();
 });
 

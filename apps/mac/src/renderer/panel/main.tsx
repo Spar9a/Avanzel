@@ -911,17 +911,20 @@ function ShelfQuestion({ ask, snap }: { ask: LibraryShelfAsk; snap: PanelSnapsho
 }
 
 /**
- * Library's question about a voice heard on a call that no one has named ("Remember voices"): who was on that call, with the first words
- * they said and, filled in, the name the voice sounded a little like. Save name names it (`voice-name:<id>\n<name>`), and later calls know
- * them; Forget this voice drops it (`voice-forget:<id>`). Either way the question goes with main's next snapshot.
+ * Library's question about a voice heard on a one-to-one call that no one has named ("Remember voices"): who the person was, with the
+ * first words they said and the name the voice sounded a little like (only said: the field starts empty, so that a guess is never one press
+ * from joining a stranger's voice to someone's). Save name names it (`voice-name:<id>\n<name>`), and later calls know them; Forget this
+ * voice drops it (`voice-forget:<id>`). Either way the question goes with main's next snapshot, and a press is busy only until that
+ * snapshot comes (`under`), so a name main refuses leaves the card usable.
  */
-function VoiceQuestion({ ask }: { ask: VoiceAsk }) {
-  const [name, setName] = useState(ask.maybe ?? "");
-  const [sent, setSent] = useState(false);
+function VoiceQuestion({ ask, snap }: { ask: VoiceAsk; snap: PanelSnapshot }) {
+  const [name, setName] = useState("");
+  const [under, setUnder] = useState<PanelSnapshot | null>(null);
+  const sent = under === snap;
   const named = name.trim();
   const save = () => {
     if (!named || sent) return;
-    setSent(true);
+    setUnder(snap);
     act(`voice-name:${ask.id}\n${named}`);
   };
   return (
@@ -1358,7 +1361,8 @@ function Library({
       <Stack gap={16}>
         <StudyCard snap={snap} />
         {snap.shelfSuggestions.map((ask) => <ShelfQuestion key={ask.folder} ask={ask} snap={snap} />)}
-        {snap.voiceAsks.map((ask) => <VoiceQuestion key={ask.id} ask={ask} />)}
+        {/* One voice at a time, the most recent: the next comes once it is answered, and Settings says how many wait. */}
+        {snap.voiceAsks.slice(0, 1).map((ask) => <VoiceQuestion key={ask.id} ask={ask} snap={snap} />)}
         {snap.reviews.length > 0 && (
           <Stack gap={12}>
             {snap.reviews.map((review) => <ReviewLine key={review.id} review={review} />)}

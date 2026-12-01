@@ -10,9 +10,12 @@ export function callWhen(iso: string, now: Date = new Date()): string {
   return `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} at ${time}`;
 }
 
-/** Library's question about a voice: "Who was on the Zoom call at 14:10?", or "Who was on the call at 14:10?" when the app isn't known. */
+/**
+ * Library's question about a voice: "Who did you speak with on the Zoom call at 14:10?", or "…on the call at 14:10?" when the app isn't
+ * known. One person: a call where several spoke is never asked about.
+ */
 export function voiceQuestion(ask: Pick<VoiceAsk, "app" | "heardAt">, now: Date = new Date()): string {
-  return `Who was on the ${ask.app ? `${ask.app} call` : "call"} ${callWhen(ask.heardAt, now)}?`;
+  return `Who did you speak with on the ${ask.app ? `${ask.app} call` : "call"} ${callWhen(ask.heardAt, now)}?`;
 }
 
 /** What Library's question says under its title: the first words the voice said, and the name it sounded a little like. */
