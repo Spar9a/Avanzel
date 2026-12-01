@@ -6,8 +6,10 @@ import { AvanzelError, defaultSettings, Librarian, Vault, type TimedText, type T
 import { CALL_RUNNING_LINE } from "../src/shared/transcribing.ts";
 import {
   CALL_CONSENT_DIALOG,
+  CALL_CONSENT_VERSION,
   CALL_KEPT_LINE,
   CallNotes,
+  consentIsCurrent,
   isNoSpeechFolder,
   THEM_NOT_HEARD,
   type CallHost,
@@ -174,6 +176,13 @@ describe("call notes", () => {
     await t.calls.stop();
     expect(await t.calls.start()).toBe(true);
     expect(t.log.filter((line) => line === "asked")).toHaveLength(1);
+  });
+
+  it("a yes to an older consent question isn't consent now: it is asked again once it says the voice is remembered", () => {
+    expect(CALL_CONSENT_VERSION).toBe(2);
+    expect(consentIsCurrent({ callConsent: true, callConsentVersion: 1 })).toBe(false);
+    expect(consentIsCurrent({ callConsent: true, callConsentVersion: 2 })).toBe(true);
+    expect(consentIsCurrent({ callConsent: false, callConsentVersion: 2 })).toBe(false);
   });
 
   it("the consent dialog says what the brief fixes, with Not now the default", () => {

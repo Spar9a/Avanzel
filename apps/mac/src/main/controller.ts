@@ -143,7 +143,7 @@ import type {
   StudyState,
   TaskInfo,
 } from "../shared/ipc.ts";
-import { CALL_CONSENT_DIALOG, CALL_KEPT_LINE, CallNotes, MAX_CALL_MS, MIC_LOST_LINE, type CallHost } from "./call-notes.ts";
+import { CALL_CONSENT_DIALOG, CALL_CONSENT_VERSION, CALL_KEPT_LINE, CallNotes, consentIsCurrent, MAX_CALL_MS, MIC_LOST_LINE, type CallHost } from "./call-notes.ts";
 import { CallVoices, type Embedder } from "./call-voices.ts";
 import { voiceAskLine } from "../shared/voices.ts";
 import { CallOffer, callAppName, type OfferedApp, type OfferHost } from "./call-offer.ts";
@@ -2880,12 +2880,12 @@ export class Controller {
       audioTimeoutMs: AUDIO_TIMEOUT_MS,
       maxCallMs: MAX_CALL_MS,
       tapAvailable: () => !!process.env.AVANZEL_FAKE_CALLTAP || CallTap.available(),
-      consented: () => this.store.get().callConsent,
+      consented: () => consentIsCurrent(this.store.get()),
       askConsent: async () => {
         stealFocus(); // a menu bar app isn't the frontmost app: the question would come up behind the others
         const { response } = await dialog.showMessageBox(CALL_CONSENT_DIALOG);
         if (response !== 0) return false;
-        this.store.update({ callConsent: true });
+        this.store.update({ callConsent: true, callConsentVersion: CALL_CONSENT_VERSION });
         return true;
       },
       readyToListen: () => this.readyToListen(),

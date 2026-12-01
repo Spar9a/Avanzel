@@ -45,6 +45,11 @@ describe("settings store", () => {
     expect(normalizeSettings({ callConsent: false }).callConsent).toBe(false);
     expect(normalizeSettings({ callConsent: "yes" }).callConsent).toBe(false);
     expect(normalizeSettings({ callConsent: 1 }).callConsent).toBe(false);
+    // Which question the yes answered: one from before versions answered the first; a stored version stays.
+    expect(normalizeSettings({}).callConsentVersion).toBe(0);
+    expect(normalizeSettings({ callConsent: true }).callConsentVersion).toBe(1);
+    expect(normalizeSettings({ callConsent: true, callConsentVersion: 2 }).callConsentVersion).toBe(2);
+    expect(normalizeSettings({ callConsent: true, callConsentVersion: "2" }).callConsentVersion).toBe(1);
   });
 
   it("keeps the library closed to other agents until the person opens it, and takes anything but true for closed", () => {

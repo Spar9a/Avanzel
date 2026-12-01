@@ -519,6 +519,11 @@ export interface AppSettings {
   /** The person has agreed, once, to Avanzel hearing a call app's sound for call notes. */
   callConsent: boolean;
   /**
+   * Which consent question `callConsent` answered (main/call-notes.ts CALL_CONSENT_VERSION): 1 for the first, 2 once it said the other
+   * person's voice is remembered. A yes to an older question is asked again, once, before the next call.
+   */
+  callConsentVersion: number;
+  /**
    * Dictating into any app: a tap of `key` starts and ends a dictation whose words go in at the cursor; with `key` "custom", a press of
    * `shortcut` (an Electron accelerator, as `shortcuts` holds them) does. `shortcut` is kept when another key is chosen, so choosing
    * Custom shortcut again brings it back. Off until the person turns it on.

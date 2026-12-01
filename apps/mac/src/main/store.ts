@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   microphoneId: null,
   launchAtLogin: false,
   callConsent: false,
+  callConsentVersion: 0,
   cursorDictation: Object.freeze({ enabled: false, key: "right-option" }),
   voiceTrigger: Object.freeze({ enabled: false, word: TRIGGER_WORD, stopWord: STOP_WORD }),
   checkForUpdates: true,
@@ -97,6 +98,13 @@ export function normalizeSettings(raw: unknown): AppSettings {
     microphoneId: typeof r.microphoneId === "string" && r.microphoneId ? r.microphoneId : null,
     launchAtLogin: r.launchAtLogin === true,
     callConsent: r.callConsent === true,
+    // A yes from before the question had versions answered the first one.
+    callConsentVersion:
+      typeof r.callConsentVersion === "number" && Number.isInteger(r.callConsentVersion) && r.callConsentVersion >= 0
+        ? r.callConsentVersion
+        : r.callConsent === true
+          ? 1
+          : 0,
     cursorDictation: cursorDictationOf(r.cursorDictation),
     voiceTrigger: voiceTriggerOf(r.voiceTrigger),
     // On unless the person turned it off: a settings file from before the setting has it on.

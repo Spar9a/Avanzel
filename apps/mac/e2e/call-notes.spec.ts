@@ -31,7 +31,7 @@ function themPcm(): string {
 async function launchForCalls({ consent, userData, library }: { consent: boolean; userData?: string; library?: string }) {
   const lib = library ?? (await makeLibrary());
   const data = userData ?? mkdtempSync(path.join(tmpdir(), "avz-e2e-data-"));
-  if (!userData) writeFileSync(path.join(data, "settings.json"), JSON.stringify({ version: 1, callConsent: consent, fileMode: "evening" }));
+  if (!userData) writeFileSync(path.join(data, "settings.json"), JSON.stringify({ version: 1, callConsent: consent, callConsentVersion: consent ? 2 : 0, fileMode: "evening" }));
   const app = await launch({
     AVANZEL_LIBRARY: lib,
     AVANZEL_USER_DATA: data,
@@ -183,6 +183,21 @@ test("the first call asks for consent: Not now writes nothing, Take notes starts
   await call(app, "stopCallNotes");
   await expect.poll(() => callCaptures(library), { timeout: 60_000 }).toHaveLength(2);
   await expectReadyMenu(app);
+  await app.close();
+});
+
+test("a yes from before voices were remembered is asked again, once, with the sentence about the voice", async () => {
+  const userData = mkdtempSync(path.join(tmpdir(), "avz-e2e-data-"));
+  // As 0.11.0 and 0.12.0 left it: a yes, with no version of the question.
+  writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ version: 1, callConsent: true, fileMode: "evening" }));
+  const { app, capsule } = await launchForCalls({ consent: true, userData });
+  await answerDialogs(app, 0); // Take notes
+  await takeNotes(app);
+  await expect.poll(async () => (await dialogsAsked(app)).length).toBe(1);
+  const [asked] = await dialogsAsked(app);
+  expect((asked!.options as { detail: string }).detail).toContain("It also remembers the other person's voice on this Mac");
+  await expectCallCard(app, capsule);
+  await expect.poll(() => JSON.parse(readFileSync(path.join(userData, "settings.json"), "utf8")).callConsentVersion).toBe(2);
   await app.close();
 });
 

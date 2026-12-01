@@ -13,6 +13,17 @@ import type { TapEvent } from "./calltap.ts";
 /** A call ends by itself after this long, as Stop ends it. A thought's `voice.maxRecordSeconds` does not apply. */
 export const MAX_CALL_MS = 4 * 60 * 60 * 1000;
 
+/**
+ * The consent question's version: it goes up whenever the question promises something new, and a yes to an older one is asked again
+ * (`consentIsCurrent`). 2: the other person's voice is remembered on this Mac (voices became always on after 0.12.0).
+ */
+export const CALL_CONSENT_VERSION = 2;
+
+/** Whether the person said yes to the consent question as it is now, not only to an older one. */
+export function consentIsCurrent(settings: { callConsent: boolean; callConsentVersion: number }): boolean {
+  return settings.callConsent && settings.callConsentVersion >= CALL_CONSENT_VERSION;
+}
+
 /** The native question asked before the first call (`CallHost.askConsent`): Take notes, or Not now, the default and the cancel. */
 export const CALL_CONSENT_DIALOG = {
   type: "question" as const,
@@ -121,7 +132,7 @@ export interface CallHost {
   readonly maxCallMs: number;
   /** The Mac's sound can be tapped (`CallTap.available`). */
   tapAvailable(): boolean;
-  /** The person has said yes to the consent question (`AppSettings.callConsent`). */
+  /** The person has said yes to the consent question as it is now (`consentIsCurrent`). */
   consented(): boolean;
   /** Asks the consent question (CALL_CONSENT_DIALOG); true on Take notes, which the host remembers. */
   askConsent(): Promise<boolean>;

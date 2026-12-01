@@ -14,27 +14,28 @@ const api = window.avanzel.settings;
 
 /**
  * Calls' Voices row: what Avanzel does with the voices on calls, who it knows and how many wait for a name, and Forget all voices…, which
- * asks first (it can't be taken back) and is there only while a voice is kept.
+ * asks first (it can't be taken back), as every delete does. With no voice kept the button stays where it is, disabled, so that the focus
+ * of a Forget just made isn't lost with it.
  */
 function VoicesRow(props: PaneProps): ReactNode {
   const [asking, setAsking] = useState(false);
   const { named, unnamed } = props.snap.voices;
   return (
     <GroupRow label="Voices" description={voicesLine(props.snap.voices)}>
-      {named + unnamed > 0 && (
-        <Confirm
-          open={asking}
-          question={FORGET_VOICES_QUESTION}
-          confirmLabel={FORGET_VOICES_VERB}
-          onConfirm={() => {
-            setAsking(false);
-            void attemptChange(props, () => api.forgetVoices());
-          }}
-          onCancel={() => setAsking(false)}
-        >
-          <Button size="small" variant="secondary" onClick={() => setAsking(true)}>{FORGET_VOICES}</Button>
-        </Confirm>
-      )}
+      <Confirm
+        open={asking}
+        question={FORGET_VOICES_QUESTION}
+        confirmLabel={FORGET_VOICES_VERB}
+        onConfirm={() => {
+          setAsking(false);
+          void attemptChange(props, () => api.forgetVoices());
+        }}
+        onCancel={() => setAsking(false)}
+      >
+        <Button size="small" variant="danger" expanded={asking} disabled={named + unnamed === 0} onClick={() => setAsking(!asking)}>
+          {FORGET_VOICES}
+        </Button>
+      </Confirm>
     </GroupRow>
   );
 }

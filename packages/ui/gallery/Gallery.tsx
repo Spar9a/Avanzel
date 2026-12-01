@@ -287,6 +287,7 @@ export function Gallery() {
               Run <Text variant="code" as="code">claude</Text> once in Terminal and sign in, and your note will be filed straight away.
             </CapsuleNotice>
             <Row gap={10}><Text variant="caption" tone="secondary" as="span">Voice levels</Text><Wave levels={LEVELS} /></Row>
+            <Row gap={10}><Text variant="caption" tone="secondary" as="span">Both sides of a call</Text><Wave levels={LEVELS} other={OTHER_LEVELS} /></Row>
           </Stack>
         )}
       </Specimen>

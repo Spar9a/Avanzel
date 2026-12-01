@@ -67,7 +67,8 @@ test("(c) Forget all voices… asks first, then forgets every voice, and Library
   await general.getByRole("button", { name: "Forget", exact: true }).click();
   await expect.poll(() => existsSync(path.join(userData, "voices.json"))).toBe(false);
   await expect(general.getByText(/Avanzel knows no one by voice yet\./)).toBeVisible();
-  await expect(general.getByRole("button", { name: "Forget all voices…", exact: true })).toHaveCount(0);
+  // The button stays, disabled, so that the focus of the Forget just made isn't lost with it.
+  await expect(general.getByRole("button", { name: "Forget all voices…", exact: true })).toBeDisabled();
   expect((await panelSnapshot(app)).voiceAsks).toEqual([]);
   await app.close();
 });

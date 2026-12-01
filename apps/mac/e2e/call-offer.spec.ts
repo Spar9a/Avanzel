@@ -31,7 +31,7 @@ function themPcm(): string {
 async function launchForCalls(settings: Record<string, unknown> = {}, env: Record<string, string> = {}) {
   const library = await makeLibrary();
   const userData = mkdtempSync(path.join(tmpdir(), "avz-e2e-data-"));
-  writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ version: 1, callConsent: true, fileMode: "evening", ...settings }));
+  writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ version: 1, callConsent: true, callConsentVersion: 2, fileMode: "evening", ...settings }));
   const app = await launch({
     AVANZEL_LIBRARY: library,
     AVANZEL_USER_DATA: userData,
