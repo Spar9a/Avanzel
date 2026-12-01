@@ -23,6 +23,8 @@ export interface BarSpec extends Pick<CapsuleBarProps, "words" | "wordLines" | "
   mood: CapsuleMood;
   line?: ReactNode;
   levels?: readonly number[];
+  /** A call's other side, as it is heard: the wave's second line (`CapsuleBar`'s `otherLevels`). */
+  otherLevels?: readonly number[];
   /** Date.now() when the recording began: the bar draws how long it has run, in whole seconds. */
   startedAt?: number;
   /** Date.now() when it was paused, while it is: the time stands still at what it had then. */
@@ -60,12 +62,13 @@ export function appOf(dictation: DictationState | undefined): CapsuleBarProps["a
  * live region, as the state changes; only what is in it changes. The buttons are the state's own, though: a button a state shares a
  * place with in the next one (Stop, then Open) is a new button, as it would be in a bar drawn for each state.
  */
-export function Bar({ kind, mood, line, levels, startedAt, pausedAt, actions, steady, onDropFiles, words, wordLines, hint, app, centred }: BarSpec & { kind: string }) {
+export function Bar({ kind, mood, line, levels, otherLevels, startedAt, pausedAt, actions, steady, onDropFiles, words, wordLines, hint, app, centred }: BarSpec & { kind: string }) {
   const now = useNow(startedAt === undefined || pausedAt !== undefined ? null : TICK_MS);
   return (
     <CapsuleBar
       mood={mood}
       levels={levels}
+      {...(otherLevels ? { otherLevels } : {})}
       steady={steady}
       paused={pausedAt !== undefined}
       {...(onDropFiles ? { onDropFiles } : {})}

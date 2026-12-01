@@ -1,7 +1,8 @@
 .av-wave { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 24px; }
 /* Filling its row: as wide as the room left, the bars spread to its ends (no bar ever wider than the rest). */
 .av-wave[data-fill] { flex: 1 1 auto; min-width: 48px; justify-content: space-between; overflow: hidden; }
-.av-wave > i {
+.av-wave > i,
+.av-wave-pair > i {
   display: block;
   width: 3px;
   height: calc(4px + var(--_level, 0) * 20px);
@@ -9,4 +10,12 @@
   background: var(--av-ink-accent);
   transition: height var(--av-duration-quick) linear;
 }
-.av-wave[data-tone="ink"] > i { background: var(--av-ink); }
+.av-wave[data-tone="ink"] > i,
+.av-wave[data-tone="ink"] .av-wave-pair > i { background: var(--av-ink); }
+
+/* Two voices (`other`): each bar is a pair on one middle line, the first voice growing up from it and the other growing down from it. */
+.av-wave-pair { display: grid; grid-template-rows: 1fr 1fr; row-gap: 2px; width: 3px; height: 100%; }
+.av-wave-pair > i { height: calc(2px + var(--_level, 0) * 9px); align-self: end; }
+.av-wave-pair > i[data-side="other"] { align-self: start; }
+.av-wave[data-tone="ink"] .av-wave-pair > i[data-side="other"] { background: var(--av-ink-accent); }
+.av-wave[data-tone="accent"] .av-wave-pair > i[data-side="other"] { background: var(--av-ink-secondary); }

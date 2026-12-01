@@ -19,8 +19,8 @@ import { ScreenshotCard } from "./screenshot.tsx";
  * its line on how it ends, as it only took room, and Settings → Dictation says. A screen comment's card leaves room for two lines of words.
  * The time is the recording's own, counted from when it began (`startedAt`), whatever is pressed; paused, it stands still.
  */
-export function listeningScene(state: StateOf<"listening">, levels: readonly number[], onAdd?: () => void): Scene {
-  if (state.mode === "call") return callScene(state, levels);
+export function listeningScene(state: StateOf<"listening">, levels: readonly number[], onAdd?: () => void, otherLevels: readonly number[] = []): Scene {
+  if (state.mode === "call") return callScene(state, levels, otherLevels);
   const comment = state.mode === "comment" && state.thumbnail;
   return {
     card: comment ? <ScreenshotCard thumbnail={state.thumbnail!} context={state.context} /> : undefined,
@@ -66,16 +66,18 @@ export function listeningScene(state: StateOf<"listening">, levels: readonly num
 
 /**
  * Notes on a call: the row alone, with its line (the same for the whole call, so the live region says it once), the voice, which fills the
- * rest of the row after it (`steady`), the call's time and Stop, which ends the call and makes its notes. No card, no hint and no file-mode
- * switch: a call is filed as the setting says.
+ * rest of the row after it (`steady`), the call's time and Stop, which ends the call and makes its notes. The voice is both sides: the
+ * person's microphone up from the middle line, and the call app's sound down from it in violet (`otherLevels`), so a flat line says which
+ * side isn't heard. No card, no hint and no file-mode switch: a call is filed as the setting says.
  */
-function callScene(state: StateOf<"listening">, levels: readonly number[]): Scene {
+function callScene(state: StateOf<"listening">, levels: readonly number[], otherLevels: readonly number[]): Scene {
   return {
     bar: {
       mood: "listening",
       line: CALL_LISTENING_LINE,
       steady: true,
       levels,
+      otherLevels,
       startedAt: state.startedAt,
       actions: <Button size="small" onClick={() => api.stopCall()}>Stop</Button>,
     },

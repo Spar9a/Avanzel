@@ -37,6 +37,42 @@ export function macSupportsCallTap(platform: string, release: string): boolean {
 
 const KILL_AFTER_MS = 3_000;
 
+/** Samples (16 kHz) per level: 50 ms, as the capsule's microphone measures its own. */
+const LEVEL_SAMPLES = 800;
+
+/**
+ * The loudness of a stream of raw 16 kHz mono s16le bytes, as the capsule's wave draws it: every 50 ms of sound gives `onLevel` a level
+ * from 0 to 1, its RMS × 6 as the microphone's (`Recorder`), so that the two lines of a call share one scale. Chunks may end mid-sample:
+ * the odd byte waits for the next chunk.
+ */
+export class LevelMeter {
+  private carry: number | null = null;
+  private sum = 0;
+  private count = 0;
+
+  constructor(private readonly onLevel: (level: number) => void) {}
+
+  add(chunk: Uint8Array): void {
+    let at = 0;
+    if (this.carry !== null && chunk.length > 0) {
+      this.sample(this.carry | (chunk[0]! << 8));
+      this.carry = null;
+      at = 1;
+    }
+    for (; at + 1 < chunk.length; at += 2) this.sample(chunk[at]! | (chunk[at + 1]! << 8));
+    if (at < chunk.length) this.carry = chunk[at]!;
+  }
+
+  private sample(bits: number): void {
+    const x = (bits >= 0x8000 ? bits - 0x10000 : bits) / 32768;
+    this.sum += x * x;
+    if (++this.count < LEVEL_SAMPLES) return;
+    this.onLevel(Math.min(1, Math.sqrt(this.sum / this.count) * 6));
+    this.sum = 0;
+    this.count = 0;
+  }
+}
+
 export class CallTap {
   /** Where the helper is; tests set it. */
   static binaryPath: () => string = defaultBinaryPath;
@@ -52,7 +88,8 @@ export class CallTap {
   /** Ends the fake helper's wait for stop() (`runFake`). */
   private releaseFake: (() => void) | null = null;
 
-  constructor(private readonly opts: { exclude: number[]; outFile: string; onEvent(e: TapEvent): void }) {}
+  /** `onLevel`: the loudness of the call app's sound as it comes, every 50 ms (`LevelMeter`), for the capsule's second line. */
+  constructor(private readonly opts: { exclude: number[]; outFile: string; onEvent(e: TapEvent): void; onLevel?(level: number): void }) {}
 
   /**
    * Spawns the helper to tap everything the Mac plays except the processes in `exclude` (Avanzel's own, so its sounds and its
@@ -117,6 +154,11 @@ export class CallTap {
       }
       this.child = child;
       child.stdout!.pipe(file);
+      const { onLevel } = this.opts;
+      if (onLevel) {
+        const meter = new LevelMeter(onLevel);
+        child.stdout!.on("data", (chunk: Buffer) => meter.add(chunk));
+      }
 
       let buffered = "";
       const line = (text: string): void => {
@@ -190,6 +232,11 @@ export class CallTap {
       };
       const input = createReadStream(source);
       input.on("error", fail);
+      const { onLevel } = this.opts;
+      if (onLevel) {
+        const meter = new LevelMeter(onLevel);
+        input.on("data", (chunk) => meter.add(chunk as Buffer));
+      }
       out.on("error", fail);
       out.on("finish", () => {
         if (!failed) void stopped.then(resolve);

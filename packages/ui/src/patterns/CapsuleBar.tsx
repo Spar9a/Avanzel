@@ -20,6 +20,11 @@ export interface CapsuleBarProps {
   children?: ReactNode;
   /** Voice levels while listening, 0 to 1. */
   levels?: readonly number[];
+  /**
+   * A second voice's levels while listening, 0 to 1, such as the other side of a call: the wave draws them down from its middle line in
+   * violet, under the person's own, so that both sides show they are heard.
+   */
+  otherLevels?: readonly number[];
   /** Elapsed time, "0:07", while listening or thinking. A screen reader isn't read each second of it. */
   time?: string;
   /** Buttons at the end: Undo and Open once filed, the one fix when Zel needs the person. */
@@ -50,7 +55,7 @@ export interface CapsuleBarProps {
 
 /** The capsule's panel at the bottom of the screen: one piece of glass, with the words above a row of Zel or the app, the
     voice and the time. With no words it is a single row, and it grows upward as they come, so the row never moves. */
-export function CapsuleBar({ mood, children, levels, time, actions, words, wordLines = 3, hint, app, centred, steady = false, onDropFiles, paused = false }: CapsuleBarProps) {
+export function CapsuleBar({ mood, children, levels, otherLevels, time, actions, words, wordLines = 3, hint, app, centred, steady = false, onDropFiles, paused = false }: CapsuleBarProps) {
   const fill = mood === "listening" && steady;
   const drop = useFileDrop(onDropFiles);
   const bar = (
@@ -74,7 +79,7 @@ export function CapsuleBar({ mood, children, levels, time, actions, words, wordL
         <span className="av-capsule-middle">
           {children ? <span className="av-capsule-live" data-flow={fill ? "label" : undefined}><span className="av-capsule-text">{children}</span></span> : null}
           {mood === "listening" && levels && (
-            <span className="av-capsule-voice" data-paused={paused ? "" : undefined}><Wave levels={levels} tone="ink" fill={fill} /></span>
+            <span className="av-capsule-voice" data-paused={paused ? "" : undefined}><Wave levels={levels} {...(otherLevels ? { other: otherLevels } : {})} tone="ink" fill={fill} /></span>
           )}
         </span>
         {(time || actions) && (

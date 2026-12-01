@@ -260,13 +260,15 @@ test("a call's row keeps its line whole, and its voice takes the rest of the row
   await expect(line).toHaveText("Taking notes on the call");
   expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   // The line is a steady label at the left, and the voice fills what the row leaves after it: as many bars as fit, no fewer than a
-  // thought's 24, the last at the room's end, and none under the line or past it.
+  // thought's 24, the last at the room's end, and none under the line or past it. A call's bars are pairs, the person's voice over the
+  // call app's (`Wave`'s `other`).
   const wave = capsule.locator(".av-wave");
   await expect(wave).toHaveAttribute("data-fill", "");
-  expect(await capsule.locator(".av-wave > i").count()).toBeGreaterThanOrEqual(24);
+  await expect(wave).toHaveAttribute("data-pair", "");
+  expect(await capsule.locator(".av-wave > .av-wave-pair").count()).toBeGreaterThanOrEqual(24);
   const room = await capsule.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    return { line: box(".av-capsule-live"), wave: box(".av-wave"), last: box(".av-wave > i:last-child"), middle: box(".av-capsule-middle") };
+    return { line: box(".av-capsule-live"), wave: box(".av-wave"), last: box(".av-wave > :last-child"), middle: box(".av-capsule-middle") };
   });
   expect(room.wave.left).toBeGreaterThan(room.line.right);
   expect(room.wave.right).toBeCloseTo(room.middle.right, 0);

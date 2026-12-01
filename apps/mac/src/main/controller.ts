@@ -2892,6 +2892,10 @@ export class Controller {
       // Avanzel's processes (the main one and its helpers) stay out of the tap, so its own sounds never come back as the other side.
       ownPids: () => [...this.ownPids()],
       newTap: (opts) => new CallTap(opts),
+      // A level is worth its moment only: never held for a capsule page that isn't listening yet, as other commands are.
+      themLevel: (call, level) => {
+        if (this.capsuleListening) this.capsule.webContents.send("capsule:command", { kind: "call-level", call, level } satisfies CapsuleCommand);
+      },
       transcriber: () => this.callTranscriber(),
       // The app's everyday name (`callAppName`), so a folder an older Avanzel left with "zoom.us" reads "Zoom" too.
       captureCall: async (call) => (await this.librarian()).captureCall({ ...call, ...(call.app ? { app: callAppName(call.app) } : {}) }).path,

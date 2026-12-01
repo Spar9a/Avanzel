@@ -166,6 +166,8 @@ export type CapsuleCommand =
   | "pause"
   | "resume"
   | { kind: "call-start" | "call-stop"; call: number }
+  /** How loud the other side of the call `call` is now, 0 to 1, every 50 ms: the capsule's wave draws it as its second line. */
+  | { kind: "call-level"; call: number; level: number }
   /** The voice trigger listens (`on`), with the chosen microphone, or stops: what it hears is sent in short spans (`sendTriggerAudio`). */
   | { kind: "trigger"; on: boolean; microphoneId: string | null };
 

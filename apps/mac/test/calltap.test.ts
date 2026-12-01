@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CallTap, macSupportsCallTap, type TapEvent } from "../src/main/calltap.ts";
+import { CallTap, LevelMeter, macSupportsCallTap, type TapEvent } from "../src/main/calltap.ts";
 
 const tmp = () => mkdtempSync(path.join(tmpdir(), "avz-calltap-"));
 const realBinaryPath = CallTap.binaryPath;
@@ -191,5 +191,32 @@ describe("macSupportsCallTap", () => {
     expect(macSupportsCallTap("darwin", "24.0.0")).toBe(true);
     expect(macSupportsCallTap("darwin", "22.6.0")).toBe(false);
     expect(macSupportsCallTap("linux", "99.0.0")).toBe(false);
+  });
+});
+
+describe("LevelMeter", () => {
+  /** `n` samples of a constant `level` as s16le bytes. */
+  const tone = (n: number, level: number) => Buffer.from(new Int16Array(n).fill(Math.round(level * 32768)).buffer);
+
+  it("gives one level per 50 ms of 16 kHz sound, at the microphone's scale: RMS × 6, at most 1", () => {
+    const levels: number[] = [];
+    const meter = new LevelMeter((l) => levels.push(l));
+    meter.add(tone(800, 0.05));
+    meter.add(tone(800, 0));
+    meter.add(tone(800, 0.5));
+    meter.add(tone(799, 0.05)); // not 50 ms yet
+    expect(levels).toHaveLength(3);
+    expect(levels[0]).toBeCloseTo(0.3, 3);
+    expect(levels[1]).toBe(0);
+    expect(levels[2]).toBe(1);
+  });
+
+  it("reads samples split across chunks, odd bytes and all", () => {
+    const levels: number[] = [];
+    const meter = new LevelMeter((l) => levels.push(l));
+    const bytes = tone(800, -0.1);
+    for (let at = 0; at < bytes.length; at += 3) meter.add(bytes.subarray(at, Math.min(bytes.length, at + 3)));
+    expect(levels).toHaveLength(1);
+    expect(levels[0]).toBeCloseTo(0.6, 3); // negative samples read as negative: the same loudness
   });
 });

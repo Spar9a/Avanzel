@@ -152,10 +152,10 @@ function callOfferScene(state: StateOf<"call-offer">): Scene {
  * What each stacked state draws, from the top of its stack: its card and its bar. Every kind of state is here: a kind added
  * without a scene is a type error, not a blank panel, as `cancelled` and `recorded` were for two tasks.
  */
-function sceneOf(state: Stacked, levels: readonly number[], onAdd?: () => void): Scene {
+function sceneOf(state: Stacked, levels: readonly number[], onAdd?: () => void, otherLevels: readonly number[] = []): Scene {
   switch (state.kind) {
     case "listening":
-      return listeningScene(state, levels, onAdd);
+      return listeningScene(state, levels, onAdd, otherLevels);
     case "transcribing":
       return transcribingScene(state);
     case "filing":
@@ -191,7 +191,7 @@ function sceneOf(state: Stacked, levels: readonly number[], onAdd?: () => void):
   }
 }
 
-function Capsule({ state, levels, adding, onAdd, onAddDone }: { state: CapsuleState; levels: readonly number[]; adding: boolean; onAdd(): void; onAddDone(): void }) {
+function Capsule({ state, levels, otherLevels, adding, onAdd, onAddDone }: { state: CapsuleState; levels: readonly number[]; otherLevels: readonly number[]; adding: boolean; onAdd(): void; onAddDone(): void }) {
   switch (state.kind) {
     case "hidden":
       return null;
@@ -270,7 +270,7 @@ function Capsule({ state, levels, adding, onAdd, onAddDone }: { state: CapsuleSt
     default: {
       // The stack: a card if the state has one, and ONE bar, drawn in the same place for every state that has a bar, so that its live
       // region stays mounted from listening through filing to filed. `key` keeps the stack from being taken for the notice above.
-      const { card, bar, through } = sceneOf(state, levels, onAdd);
+      const { card, bar, through } = sceneOf(state, levels, onAdd, otherLevels);
       return (
         <div className="stack" key="stack">
           {card && <div className="stack-card">{card}</div>}
@@ -411,6 +411,11 @@ function App() {
   const listening = state.kind === "listening";
   const { levels, push } = useLevels(listening, listening && state.fakeMic && state.pausedAt === undefined);
   const recorder = useRef(new Recorder((level) => push(level)));
+  // A call's other side, as main hears the call app (`call-level`, every 50 ms): the wave's second line. Silent until the first comes.
+  const [otherLevels, setOtherLevels] = useState<number[]>(() => Array(BARS).fill(0));
+  useEffect(() => {
+    if (!listening) setOtherLevels(Array(BARS).fill(0)); // the next call's other side starts silent, not where this one's ended
+  }, [listening]);
   // The voice trigger's ear, while it is on: spans of speech go to main, which listens for the word.
   const trigger = useRef(new TriggerListener((samples) => void api.sendTriggerAudio(samples)));
   // The recording's Add menu over the bar: its + opens and closes it, and it closes when the recording ends.
@@ -465,6 +470,8 @@ function App() {
       recorder.current.resume();
     } else if (typeof command === "string") {
       // a recording's start on a card that doesn't listen, or with the fake microphone: nothing to open
+    } else if (command.kind === "call-level") {
+      setOtherLevels((prev) => [...prev.slice(1), command.level]);
     } else if (command.kind === "call-start" && current.kind === "listening" && !fake) {
       // Set before the microphone opens: a stop that comes while it opens finds it, and clears it. Each block carries the call's id.
       callBlocks.current = setInterval(() => {
@@ -500,7 +507,7 @@ function App() {
     <div ref={app} className="app">
       {appearing.drawn && (
         <CapsuleAppear key={appearing.time} leaving={appearing.leaving}>
-          <Capsule state={appearing.drawn} levels={levels} adding={adding} onAdd={() => setAdding(!adding)} onAddDone={() => setAdding(false)} />
+          <Capsule state={appearing.drawn} levels={levels} otherLevels={otherLevels} adding={adding} onAdd={() => setAdding(!adding)} onAddDone={() => setAdding(false)} />
         </CapsuleAppear>
       )}
     </div>

@@ -42,6 +42,8 @@ const COLOURS: [string, string[]][] = [
 /** A picture to mark in the gallery: an empty one, the size of the part it stands for, so the window's own ground shows through. */
 const BLANK_PICTURE = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='220'/>";
 const LEVELS = [0.1, 0.25, 0.5, 0.35, 0.7, 0.9, 0.6, 0.4, 0.75, 0.5, 0.3, 0.55, 0.8, 0.45, 0.2, 0.1];
+/** The other side of a call while the person listens: it talks first, then goes quiet as they answer. */
+const OTHER_LEVELS = [0.6, 0.8, 0.55, 0.9, 0.7, 0.4, 0.2, 0.05, 0, 0, 0.05, 0, 0.1, 0.35, 0.6, 0.75];
 /** A stand-in for an app's icon, as the helper gives one: a plain rounded square. */
 const APP_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='6' fill='gray'/%3E%3C/svg%3E";
 const LONG_WORDS =
@@ -270,7 +272,7 @@ export function Gallery() {
               <Items items={[{ text: "report.pdf · 10:42" }, { text: "Screenshot", busy: true }]} onRemove={() => {}} />
             </CapsuleMenu>
             <CapsuleBar mood="listening" levels={LEVELS} time="0:05" onDropFiles={() => {}}>Ask Dana about the launch checklist</CapsuleBar>
-            <CapsuleBar mood="listening" steady levels={LEVELS} time="0:13" actions={<Button size="small">Stop</Button>}>Taking notes on the call</CapsuleBar>
+            <CapsuleBar mood="listening" steady levels={LEVELS} otherLevels={OTHER_LEVELS} time="0:13" actions={<Button size="small">Stop</Button>}>Taking notes on the call</CapsuleBar>
             <CapsuleBar mood="thinking" time="0:04"><Text tone="secondary" as="span" truncate>Reading Ideas/Launch checklist.md</Text></CapsuleBar>
             <CapsuleBar mood="filed" actions={<><Button size="small">Undo</Button><Button size="small" variant="primary">Open</Button></>}>Filed on 2 notes</CapsuleBar>
             <CapsuleBar mood="needs-you" actions={<Button size="small" variant="primary">Answer</Button>}>Claude Code has a question</CapsuleBar>

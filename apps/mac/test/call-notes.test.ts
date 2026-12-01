@@ -49,7 +49,7 @@ const transcriber: Transcriber = {
 class FakeTap implements Tap {
   stopped = false;
   constructor(
-    readonly opts: { exclude: number[]; outFile: string; onEvent(e: TapEvent): void },
+    readonly opts: { exclude: number[]; outFile: string; onEvent(e: TapEvent): void; onLevel?(level: number): void },
     private readonly them: Buffer,
     private readonly says: boolean,
   ) {}
@@ -246,6 +246,23 @@ describe("call notes", () => {
     expect(note).toContain("speaker: Mark\n");
     expect(note).toContain("Mark: Yes, the budget is ready.");
     expect(note).not.toContain("Them:");
+  });
+
+  it("passes the call app's levels on for the capsule's second line, with the call's id, only while the call runs", async () => {
+    const t = await setup();
+    const heard: [number, number][] = [];
+    t.host.themLevel = (call, level) => heard.push([call, level]);
+    await t.calls.start("Zoom");
+    t.taps[0]!.opts.onLevel?.(0.4);
+    t.taps[0]!.opts.onLevel?.(0.7);
+    expect(heard).toEqual([
+      [t.micIds[0]!, 0.4],
+      [t.micIds[0]!, 0.7],
+    ]);
+    t.mic(floats(2, 0.5), false);
+    await t.calls.stop();
+    t.taps[0]!.opts.onLevel?.(0.9); // the helper's last bytes, after Stop
+    expect(heard).toHaveLength(2);
   });
 
   it("puts the not-heard line first when the other side is silent", async () => {

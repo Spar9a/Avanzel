@@ -104,6 +104,13 @@ test("Take notes on a call…: the call's card, what it refuses meanwhile, and S
 
   const panel = await takeNotes(app);
   await expectCallCard(app, capsule);
+  // The wave draws both sides: the call app's sound as the second line (`Wave`'s `other`), which the stand-in's speech moves.
+  const otherLine = () =>
+    capsule.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".av-wave-pair > i[data-side='other']")].map((bar) => Number(bar.style.getPropertyValue("--_level"))),
+    );
+  await expect.poll(async () => (await otherLine()).length).toBeGreaterThan(0);
+  await expect.poll(async () => Math.max(...(await otherLine()))).toBeGreaterThan(0.05);
   expect(await dialogsAsked(app)).toEqual([]); // consent was given before
   expect((await offered(app)).offer).toBe("running");
   // Capture shows the call as it is recorded, over its tiles, with Stop taking notes.

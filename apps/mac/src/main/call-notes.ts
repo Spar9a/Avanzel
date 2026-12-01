@@ -132,7 +132,9 @@ export interface CallHost {
   /** Avanzel's own processes, left out of the call's tap so its sounds and spoken replies never get into the notes. */
   ownPids(): number[];
   /** Makes the tap of everything the Mac plays except the processes in `exclude`. */
-  newTap(opts: { exclude: number[]; outFile: string; onEvent(e: TapEvent): void }): Tap;
+  newTap(opts: { exclude: number[]; outFile: string; onEvent(e: TapEvent): void; onLevel?(level: number): void }): Tap;
+  /** How loud the call app's sound is now (0 to 1, every 50 ms) on the call `call` (its id): the capsule draws it as a second line. */
+  themLevel?(call: number, level: number): void;
   transcriber(): Promise<Transcriber>;
   /** Writes the call's capture in the inbox (`Librarian.captureCall`) and gives its path. */
   captureCall(call: CallCapture): Promise<string>;
@@ -252,7 +254,15 @@ export class CallNotes {
         micStartedAt: null,
       };
       call.maxTimer.unref?.();
-      call.tap = host.newTap({ exclude: host.ownPids(), outFile: session.themFile, onEvent: (e) => this.tapSaid(call, e) });
+      call.tap = host.newTap({
+        exclude: host.ownPids(),
+        outFile: session.themFile,
+        onEvent: (e) => this.tapSaid(call, e),
+        // Only while the call runs: the last bytes after Stop would draw a line on a capsule that has moved on.
+        onLevel: (level) => {
+          if (this.active === call) host.themLevel?.(call.id, level);
+        },
+      });
       this.active = call;
       this.mic = call;
       host.listening(startedAt.getTime());
