@@ -533,6 +533,11 @@ export interface AppSettings {
   /** Avanzel notices an app other than itself using the microphone and offers call notes (main/call-offer.ts). On until the person turns it off. */
   offerCallNotes: boolean;
   /**
+   * "Remember voices": after a call, the other side's voice is compared with the voices kept on this Mac (main/call-voices.ts), and the
+   * notes name the person once the owner has named the voice. Off until the person turns it on; turning it off forgets every voice.
+   */
+  rememberVoices: boolean;
+  /**
    * "Let your other agents use this library": while on, `Avanzel --mcp` (main/mcp-mode.ts) lets the owner's other agents read the
    * library and leave notes in its inbox. Off until the person turns it on; the server reads it on every call.
    */
@@ -862,6 +867,21 @@ export interface SettingsSnapshot {
   mcpClients: McpClientInfo[];
   /** What Add to Claude Code came to. */
   claudeCodeSetup: ClaudeCodeSetup;
+  /** The voices "Remember voices" keeps on this Mac: the people named, and the voices that wait for a name. */
+  voices: { named: number; unnamed: number };
+}
+
+/**
+ * A voice heard on a call that no one has named yet, as Library asks about it: who was on the call in `app` at `heardAt` (ISO), with the
+ * first words they said, and the name of a voice it sounded a little like (`maybe`). Named with `act("voice-name:<id>\n<name>")`, and
+ * forgotten with `act("voice-forget:<id>")`.
+ */
+export interface VoiceAsk {
+  id: string;
+  heardAt: string;
+  app: string | null;
+  excerpt: string;
+  maybe?: string;
 }
 
 /** One choice of a native pop-up menu, as Settings' pop-up buttons offer it. */
@@ -1781,6 +1801,8 @@ export interface PanelSnapshot {
    * `"shelf-edit:<folder>"`, `"shelf-decline:<folder>"`). Empty without a library.
    */
   shelfSuggestions: LibraryShelfAsk[];
+  /** The voices heard on calls that wait for a name ("Remember voices"), the most recent first: Library asks about each. */
+  voiceAsks: VoiceAsk[];
   /**
    * The folders whose Make shelf or No is waiting for the library or running now, and which of the two: Library's button for that one is
    * busy until it ends, whether it was made, turned down or refused, and the others wait with it.

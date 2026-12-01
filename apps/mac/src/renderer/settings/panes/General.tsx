@@ -4,7 +4,7 @@
 import { Actions, Button, Group, GroupRow, Notice, Progress, Row, Segmented, ShelfDrawer, Stack, Switch, Text, type SegmentedOption } from "@avanzel/ui";
 import { useState, type ReactNode } from "react";
 import type { FileMode, UpdateStatus } from "../../../shared/ipc.ts";
-import { fileModeLine, libraryLine, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
+import { fileModeLine, libraryLine, rememberVoicesLine, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
 import { attemptChange, NoLibrary, type PaneProps } from "../parts.tsx";
 import type { ReviewEdits } from "./Reviews.tsx";
 import { Shelves } from "./Shelves.tsx";
@@ -161,6 +161,12 @@ export function General(props: PaneProps & { edits: ReviewEdits; review: StudyRe
           description="When another app uses the microphone, Avanzel asks whether to take notes."
           checked={snap.app.offerCallNotes}
           onChange={(offerCallNotes) => attemptChange(props, () => api.setApp({ offerCallNotes }))}
+        />
+        <Switch
+          label="Remember voices"
+          description={rememberVoicesLine(snap.app.rememberVoices, snap.voices)}
+          checked={snap.app.rememberVoices}
+          onChange={(rememberVoices) => attemptChange(props, () => api.setApp({ rememberVoices }))}
         />
       </Group>
       <UpdatesGroup {...props} />

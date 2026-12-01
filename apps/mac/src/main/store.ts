@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   voiceTrigger: Object.freeze({ enabled: false, word: TRIGGER_WORD, stopWord: STOP_WORD }),
   checkForUpdates: true,
   offerCallNotes: true,
+  rememberVoices: false,
   agentAccess: false,
   studyOfferDismissed: Object.freeze([]) as unknown as string[],
 }) as AppSettings;
@@ -103,6 +104,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     checkForUpdates: r.checkForUpdates !== false,
     // On unless the person turned it off, as checkForUpdates is.
     offerCallNotes: r.offerCallNotes !== false,
+    rememberVoices: r.rememberVoices === true,
     agentAccess: r.agentAccess === true,
     studyOfferDismissed: pathsOf(r.studyOfferDismissed),
   };

@@ -4,7 +4,7 @@
 // owns the call. A call is not a recording (`Controller.recording`): while one runs no thought starts (`refuse`).
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { idStamp, type CallCapture, type Transcriber } from "@avanzel/engine";
+import { idStamp, type CallCapture, type TimedText, type Transcriber } from "@avanzel/engine";
 import type { CardAction } from "../shared/ipc.ts";
 import type { Problem } from "../shared/problems.ts";
 import { CallSession, NoSpeechError, type CallMeta } from "./call-session.ts";
@@ -135,6 +135,11 @@ export interface CallHost {
   transcriber(): Promise<Transcriber>;
   /** Writes the call's capture in the inbox (`Librarian.captureCall`) and gives its path. */
   captureCall(call: CallCapture): Promise<string>;
+  /**
+   * Whose voice the other side of a call was ("Remember voices", `CallVoices.tell`): a name, "Unknown speaker", or null when it isn't
+   * told. Optional: a host without it leaves every call's other side "Them".
+   */
+  tellVoice?(call: { pcm: Int16Array; segments: TimedText[]; app: string | null; startedAt: Date }): Promise<string | null>;
   /** The capsule's listening card for the call, which began at `startedAt` (Date.now()). */
   listening(startedAt: number): void;
   /**
@@ -363,9 +368,18 @@ export class CallNotes {
       const meta = callMeta(dir);
       const started = performance.now();
       const session = new CallSession({ dir, ...meta });
-      const { transcript, seconds, themHeard } = await session.finish(await host.transcriber(), new Date());
+      const tellVoice = host.tellVoice?.bind(host);
+      const { transcript, seconds, themHeard, speaker } = await session.finish(await host.transcriber(), new Date(), {
+        ...(tellVoice ? { tellThem: (pcm, segments) => tellVoice({ pcm, segments, app: meta.app, startedAt: meta.startedAt }) } : {}),
+      });
       const text = themHeard ? transcript : `${THEM_NOT_HEARD}\n\n${transcript}`;
-      const capturePath = await host.captureCall({ transcript: text, ...(meta.app ? { app: meta.app } : {}), startedAt: meta.startedAt, seconds });
+      const capturePath = await host.captureCall({
+        transcript: text,
+        ...(meta.app ? { app: meta.app } : {}),
+        startedAt: meta.startedAt,
+        seconds,
+        ...(speaker ? { speaker } : {}),
+      });
       rmSync(dir, { recursive: true, force: true });
       if (this.kept === dir) this.kept = null;
       this.forgetCutShort(dir);

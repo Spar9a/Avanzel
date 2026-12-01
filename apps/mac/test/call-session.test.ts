@@ -288,6 +288,48 @@ describe("CallSession", () => {
     );
   });
 
+  it("heads the other side's lines with the name its voice was told by, given its own samples and unshifted segments", async () => {
+    const session = new CallSession({ dir: tmp(), app: null, startedAt, themOffsetSeconds: 2 });
+    writeFileSync(session.youFile, mic(6, 0.5));
+    writeFileSync(session.themFile, pcm(4, 0.1));
+    const them = [{ start: 0, end: 3, text: "The budget is ready." }];
+    const t = fake({ you: [{ start: 0, end: 1, text: "Hi" }], them });
+    const asked: { samples: number; segments: TimedText[] }[] = [];
+    const result = await session.finish(t, new Date(), {
+      tellThem: async (themPcm, segments) => {
+        asked.push({ samples: themPcm.length, segments });
+        return "Mark";
+      },
+    });
+    expect(asked).toEqual([{ samples: 4 * RATE, segments: them }]);
+    expect(result.speaker).toBe("Mark");
+    expect(result.transcript).toBe("[00:00] You: Hi\n\n[00:02] Mark: The budget is ready.\n");
+  });
+
+  it("keeps Them when the voice isn't told, its telling throws, the other side was silent, or the transcriber has no segments", async () => {
+    const run = async (tellThem: () => Promise<string | null>, themLevel = 0.1, withSegments = true) => {
+      const session = new CallSession({ dir: tmp(), app: null, startedAt });
+      writeFileSync(session.youFile, mic(2, 0.5));
+      writeFileSync(session.themFile, pcm(3, themLevel));
+      const t = fake({ you: [{ start: 0, end: 1, text: "Hi" }], them: [{ start: 1, end: 3, text: "Hello" }] }, withSegments);
+      return session.finish(t, new Date(), { tellThem });
+    };
+    let asked = 0;
+    const tell = async () => {
+      asked++;
+      return "Mark";
+    };
+    expect((await run(async () => null)).transcript).toContain("Them: Hello");
+    const thrown = await run(async () => {
+      throw new Error("no model");
+    });
+    expect(thrown.speaker).toBeNull();
+    expect(thrown.transcript).toContain("Them: Hello");
+    expect((await run(tell, 0.001)).speaker).toBeNull();
+    expect((await run(tell, 0.1, false)).speaker).toBeNull();
+    expect(asked).toBe(0);
+  });
+
   it("gives a transcriber without segments one segment per stream", async () => {
     const session = new CallSession({ dir: tmp(), app: null, startedAt });
     writeFileSync(session.youFile, mic(2, 0.5));

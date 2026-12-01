@@ -6,6 +6,7 @@ import {
   SPEECH_MODELS,
   suggestFolder,
   VAD_MODEL,
+  VOICE_MODEL,
 } from "@avanzel/engine";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SKIP_APPS } from "../src/main/cursor-policy.ts";
@@ -318,7 +319,8 @@ describe("settings copy", () => {
   it("every speech model the engine runs has its name, maker and languages, in the engine's order", () => {
     // The engine has no such fields, so this is where they are decided: a model added to the engine fails here until it is added.
     expect(Object.keys(SPEECH_MODEL_COPY)).toEqual([...SPEECH_MODELS]);
-    expect(SPEECH_MODELS).toEqual(Object.keys(MODELS).filter((id) => id !== VAD_MODEL));
+    // Silero VAD and the voice model ("Remember voices") turn no speech into words.
+    expect(SPEECH_MODELS).toEqual(Object.keys(MODELS).filter((id) => id !== VAD_MODEL && id !== VOICE_MODEL));
     expect(Object.values(SPEECH_MODEL_COPY).map((copy) => `${copy.maker} ${copy.name}: ${copy.languages}`)).toEqual([
       "NVIDIA Parakeet TDT 0.6B v3: 25 European languages",
       "Moondream Parakeet Ultra 0.6B: 25 European languages",

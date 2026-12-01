@@ -125,3 +125,8 @@ export function sortPages(pages: readonly PanelPage[], sort: PageSort): PanelPag
 export const REVIEW_STUDY = "Review";
 /** A study that paused on a failed run: its card opens Settings, which says why and goes on with it. */
 export const STUDY_OPEN_SETTINGS = "Open Settings";
+
+/** Library's question about a voice heard on a call (`VoiceQuestion`): its field, and its two answers. */
+export const VOICE_NAME_FIELD = "Their name";
+export const SAVE_VOICE_NAME = "Save name";
+export const FORGET_VOICE = "Forget this voice";

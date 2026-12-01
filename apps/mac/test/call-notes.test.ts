@@ -228,6 +228,25 @@ describe("call notes", () => {
     expect(t.log).toContain("finishing");
   });
 
+  it("names the other side in the capture when its voice is told, and asks with the call's app and start", async () => {
+    const t = await setup();
+    const asked: { app: string | null; startedAt: Date; segments: number }[] = [];
+    t.host.tellVoice = async (call) => {
+      asked.push({ app: call.app, startedAt: call.startedAt, segments: call.segments.length });
+      return "Mark";
+    };
+    await t.calls.start("Zoom");
+    t.mic(floats(2, 0.5), false);
+    await t.calls.stop();
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.app).toBe("Zoom");
+    expect(asked[0]!.segments).toBeGreaterThan(0);
+    const note = readFileSync(path.join(t.vault.inbox, t.inbox()[0]!), "utf8");
+    expect(note).toContain("speaker: Mark\n");
+    expect(note).toContain("Mark: Yes, the budget is ready.");
+    expect(note).not.toContain("Them:");
+  });
+
   it("puts the not-heard line first when the other side is silent", async () => {
     const t = await setup({ them: pcm(4, 0) });
     await t.calls.start("Zoom");

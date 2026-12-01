@@ -1,0 +1,158 @@
+// "Remember voices" in the app: after a call, a few seconds of the other side's speech become a voice (the engine's CAM++), compared with
+// the voices kept in <userData>/voices.json. A known one names the call; any other is an "Unknown speaker" that Library asks about once.
+// The voices never go into the library: they are biometric data, kept on this Mac only, readable by this user only, and turning the
+// setting off forgets them all.
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import {
+  callVoice,
+  emptyVoices,
+  forgetVoice,
+  hearVoice,
+  nameVoice,
+  parseVoices,
+  unnamedVoices,
+  voiceExcerpt,
+  voiceName,
+  voiceSpeech,
+  withoutStaleVoices,
+  type TimedText,
+  type VoiceIndex,
+} from "@avanzel/engine";
+import type { VoiceAsk } from "../shared/ipc.ts";
+
+/** Library asks about this many unnamed voices at most, the most recently heard first. */
+export const MAX_VOICE_ASKS = 3;
+
+/** What tells a stretch of speech's voice: the engine's SpeakerEmbedder, or a stand-in in tests. */
+export interface Embedder {
+  embed(samples: Float32Array): Promise<Float32Array>;
+  release(): Promise<void>;
+}
+
+export interface VoicesHost {
+  /** "Remember voices" is on (`AppSettings.rememberVoices`). */
+  enabled(): boolean;
+  /** The voice model, loaded (downloaded first if need be); null when it can't be had now. Released after each call. */
+  embedder(): Promise<Embedder | null>;
+  now(): Date;
+  /** The voices changed: Library's questions and Settings follow. */
+  changed(): void;
+}
+
+/** The other side of a finished call, as `CallSession.finish` gives it to be told. */
+export interface HeardCall {
+  /** The call app's stream, 16-bit samples at 16 kHz. */
+  pcm: Int16Array;
+  /** What it said, in seconds on its own stream. */
+  segments: readonly TimedText[];
+  app: string | null;
+  startedAt: Date;
+}
+
+export class CallVoices {
+  private index: VoiceIndex;
+
+  constructor(
+    private readonly file: string,
+    private readonly host: VoicesHost,
+  ) {
+    this.index = CallVoices.load(file);
+  }
+
+  /** What `file` keeps, or no voices when it is missing or unreadable. */
+  static load(file: string): VoiceIndex {
+    try {
+      return parseVoices(JSON.parse(readFileSync(file, "utf8")));
+    } catch {
+      return emptyVoices();
+    }
+  }
+
+  /**
+   * Whose voice the other side of `call` was: the name it is kept under, "Unknown speaker" for one no one has named (kept, for Library to
+   * ask about), or null when it isn't told: the setting is off, the other side said too little, several people spoke there, or the model
+   * isn't here. Never throws: a call's notes never wait on its voice.
+   */
+  async tell(call: HeardCall): Promise<string | null> {
+    if (!this.host.enabled()) return null;
+    const stretches = voiceSpeech(call.segments, call.pcm);
+    if (stretches.length === 0) return null;
+    let embedder: Embedder | null = null;
+    try {
+      embedder = await this.host.embedder();
+      if (!embedder) return null;
+      const voices: { vector: Float32Array; seconds: number }[] = [];
+      for (const stretch of stretches) voices.push({ vector: await embedder.embed(stretch), seconds: stretch.length / 16_000 });
+      const vector = callVoice(voices);
+      if (!vector || !this.host.enabled()) return null; // several voices, or the setting went off while it listened
+      const heard = { at: call.startedAt.toISOString(), app: call.app, excerpt: voiceExcerpt(call.segments.map((s) => s.text)) };
+      const { index, label } = hearVoice(this.index, vector, heard, this.host.now(), () => randomUUID());
+      this.save(index);
+      return label;
+    } catch (error) {
+      console.warn("call voice", error);
+      return null;
+    } finally {
+      await embedder?.release().catch(() => undefined);
+    }
+  }
+
+  /** The unnamed voices Library asks about (MAX_VOICE_ASKS at most), the most recently heard first. */
+  asks(): VoiceAsk[] {
+    if (!this.host.enabled()) return [];
+    return unnamedVoices(withoutStaleVoices(this.index, this.host.now()))
+      .slice(0, MAX_VOICE_ASKS)
+      .map((v) => ({
+        id: v.id,
+        heardAt: v.heard?.at ?? v.lastHeard,
+        app: v.heard?.app ?? null,
+        excerpt: v.heard?.excerpt ?? "",
+        ...(v.heard?.maybe ? { maybe: v.heard.maybe } : {}),
+      }));
+  }
+
+  /** How many people are kept by name, and how many voices wait for one. */
+  counts(): { named: number; unnamed: number } {
+    const named = this.index.voices.filter((v) => v.name !== null).length;
+    return { named, unnamed: this.index.voices.length - named };
+  }
+
+  /** The voice `id` is `name` from now on (joined to a voice of that name already kept). False for an empty name or a voice gone. */
+  name(id: string, name: string): boolean {
+    if (!voiceName(name) || !this.index.voices.some((v) => v.id === id)) return false;
+    this.save(nameVoice(this.index, id, name));
+    return true;
+  }
+
+  /** The voice `id` is forgotten. */
+  forget(id: string): void {
+    if (this.index.voices.some((v) => v.id === id)) this.save(forgetVoice(this.index, id));
+  }
+
+  /** Every voice is forgotten, and the file goes. */
+  forgetAll(): void {
+    this.index = emptyVoices();
+    rmSync(this.file, { force: true });
+    this.host.changed();
+  }
+
+  /**
+   * Keeps `index` in memory and in the file, whole or not at all (a `.tmp` renamed over it), readable by this user only from its first
+   * byte. A file that can't be written leaves the voices in memory.
+   */
+  private save(index: VoiceIndex): void {
+    this.index = index;
+    try {
+      mkdirSync(path.dirname(this.file), { recursive: true });
+      const partial = `${this.file}.tmp`;
+      rmSync(partial, { force: true }); // `mode` applies only to a file made afresh
+      writeFileSync(partial, `${JSON.stringify(index)}\n`, { mode: 0o600 });
+      renameSync(partial, this.file);
+    } catch (error) {
+      console.warn("voices", error);
+    }
+    this.host.changed();
+  }
+}

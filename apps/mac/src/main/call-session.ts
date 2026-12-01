@@ -161,13 +161,22 @@ export class CallSession {
    * by time. `seconds` is the longer stream's length, `themHeard` whether the call app's side was ever loud enough to be heard.
    * Throws a NoSpeechError when neither side has any speech. The files stay. `_now` is the controller's clock; the transcript has
    * no use for it.
+   *
+   * `tellThem`, when given, is asked whose voice the other side was ("Remember voices"), with its samples and its segments (seconds on
+   * its own stream), once it was heard and has segments of its own: the name it gives heads the other side's lines in place of "Them",
+   * and comes back as `speaker`. Null, or a throw, leaves "Them".
    */
-  async finish(t: Transcriber, _now: Date): Promise<{ transcript: string; seconds: number; themHeard: boolean }> {
+  async finish(
+    t: Transcriber,
+    _now: Date,
+    { tellThem }: { tellThem?: (pcm: Int16Array, segments: TimedText[]) => Promise<string | null> } = {},
+  ): Promise<{ transcript: string; seconds: number; themHeard: boolean; speaker: string | null }> {
     const offset = this.meta.themOffsetSeconds;
     const youPcm = readPcm(this.youFile);
     const youSegments = await segmentsOf(t, floats(youPcm)); // its floats go once they are transcribed
     const themPcm = readPcm(this.themFile);
-    const themSegments = (await segmentsOf(t, floats(themPcm))).map((s) => ({ ...s, start: s.start + offset, end: s.end + offset }));
+    const themOwn = await segmentsOf(t, floats(themPcm));
+    const themSegments = themOwn.map((s) => ({ ...s, start: s.start + offset, end: s.end + offset }));
     // A transcriber without segments gives each side as one whole-stream segment: scored whole, a call without headphones could
     // lose all the person said, so its "you" side is kept as it is (Ruling 18).
     const you = t.transcribeSegments
@@ -176,10 +185,15 @@ export class CallSession {
     const lines = mergeCall(you, themSegments);
     if (lines.length === 0) throw new NoSpeechError();
     const themSeconds = themPcm.length > 0 ? themPcm.length / SAMPLE_RATE + offset : 0;
+    const themHeard = peakOf(themPcm) >= HEARD_PEAK;
+    // A transcriber without segments gives the other side as one whole-stream segment, which says nothing of where the speech is.
+    const speaker =
+      tellThem && themHeard && t.transcribeSegments && themOwn.length > 0 ? await tellThem(themPcm, themOwn).catch(() => null) : null;
     return {
-      transcript: callTranscript(lines),
+      transcript: callTranscript(lines, speaker ? { them: speaker } : {}),
       seconds: Math.max(youPcm.length / SAMPLE_RATE, themSeconds),
-      themHeard: peakOf(themPcm) >= HEARD_PEAK,
+      themHeard,
+      speaker,
     };
   }
 }

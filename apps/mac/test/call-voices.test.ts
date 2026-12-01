@@ -1,0 +1,127 @@
+import { mkdtempSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { UNKNOWN_SPEAKER } from "@avanzel/engine";
+import { CallVoices, MAX_VOICE_ASKS, type Embedder, type HeardCall, type VoicesHost } from "../src/main/call-voices.ts";
+
+const RATE = 16_000;
+const NOW = new Date("2026-12-01T14:10:00Z");
+
+/**
+ * A stand-in for the voice model: each stretch's voice is read off its first sample (a "person" number), as a unit vector at
+ * person × 90° in two dimensions, so people 0 and 1 are wholly unlike and one person is always alike.
+ */
+function fakeEmbedder(log: string[]): Embedder {
+  return {
+    async embed(samples) {
+      const person = Math.round(samples[0]! * 10);
+      const r = (person * Math.PI) / 2;
+      return Float32Array.of(Math.cos(r), Math.sin(r), 0);
+    },
+    async release() {
+      log.push("released");
+    },
+  };
+}
+
+/** A call whose other side is `people` speaking in turn, 5 s each, each stretch's samples saying who (`fakeEmbedder`). */
+function call(people: number[], app: string | null = "Zoom"): HeardCall {
+  const pcm = new Int16Array(people.length * 5 * RATE);
+  people.forEach((person, i) => pcm.fill(Math.round((person / 10) * 32768), i * 5 * RATE, (i + 1) * 5 * RATE));
+  const segments = people.map((_, i) => ({ start: i * 5, end: i * 5 + 5, text: `Part ${i + 1}.` }));
+  return { pcm, segments, app, startedAt: NOW };
+}
+
+function setup(opts: { enabled?: boolean; embedder?: Embedder | null | "throws" } = {}) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "avz-voices-")), "voices.json");
+  const log: string[] = [];
+  const state = { enabled: opts.enabled ?? true, changes: 0 };
+  const host: VoicesHost = {
+    enabled: () => state.enabled,
+    embedder: async () => {
+      if (opts.embedder === "throws") throw new Error("model gone");
+      return opts.embedder === undefined ? fakeEmbedder(log) : opts.embedder;
+    },
+    now: () => NOW,
+    changed: () => state.changes++,
+  };
+  return { file, log, state, voices: new CallVoices(file, host), host };
+}
+
+describe("CallVoices", () => {
+  it("keeps a new voice as an unknown speaker, asks about it, and knows it once named", async () => {
+    const { voices, file, log, state } = setup();
+    expect(await voices.tell(call([0, 0]))).toBe(UNKNOWN_SPEAKER);
+    expect(log).toEqual(["released"]); // the model goes once the call is told
+    const [ask] = voices.asks();
+    expect(ask).toMatchObject({ app: "Zoom", heardAt: NOW.toISOString(), excerpt: "Part 1. Part 2." });
+    expect(state.changes).toBe(1);
+
+    expect(voices.name(ask!.id, "Mark")).toBe(true);
+    expect(voices.asks()).toEqual([]);
+    expect(voices.counts()).toEqual({ named: 1, unnamed: 0 });
+    expect(await voices.tell(call([0]))).toBe("Mark");
+    expect(new CallVoices(file, setup().host).counts()).toEqual({ named: 1, unnamed: 0 }); // it was kept on disk
+  });
+
+  it("keeps the file readable by this user only, and never in a library", async () => {
+    const { voices, file } = setup();
+    await voices.tell(call([0]));
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(file, "utf8")).voices).toHaveLength(1);
+  });
+
+  it("tells nothing while the setting is off, and asks about nothing", async () => {
+    const { voices, file, log } = setup({ enabled: false });
+    expect(await voices.tell(call([0]))).toBeNull();
+    expect(log).toEqual([]); // the model was never loaded
+    expect(existsSync(file)).toBe(false);
+    expect(voices.asks()).toEqual([]);
+  });
+
+  it("tells nothing when the other side said too little, when several people spoke, or when the model can't be had", async () => {
+    const short = call([0]);
+    expect(await setup().voices.tell({ ...short, segments: [{ start: 0, end: 2, text: "Yes." }] })).toBeNull();
+    const group = setup();
+    expect(await group.voices.tell(call([0, 1, 0, 1]))).toBeNull();
+    expect(group.log).toEqual(["released"]);
+    expect(group.voices.counts()).toEqual({ named: 0, unnamed: 0 });
+    expect(await setup({ embedder: null }).voices.tell(call([0]))).toBeNull();
+    expect(await setup({ embedder: "throws" }).voices.tell(call([0]))).toBeNull();
+  });
+
+  it("asks about the most recent voices only, MAX_VOICE_ASKS at most, and forgets one on request", async () => {
+    const { voices } = setup();
+    for (let person = 0; person < MAX_VOICE_ASKS + 1; person++) {
+      // people 0..3 at 90° apart in two dimensions: 0 and 2 (and 1 and 3) are opposite, never alike
+      expect(await voices.tell(call([person]))).toBe(UNKNOWN_SPEAKER);
+    }
+    const asks = voices.asks();
+    expect(asks).toHaveLength(MAX_VOICE_ASKS);
+    voices.forget(asks[0]!.id);
+    expect(voices.counts().unnamed).toBe(MAX_VOICE_ASKS);
+  });
+
+  it("forgets every voice, file and all", async () => {
+    const { voices, file } = setup();
+    await voices.tell(call([0]));
+    voices.forgetAll();
+    expect(existsSync(file)).toBe(false);
+    expect(voices.counts()).toEqual({ named: 0, unnamed: 0 });
+  });
+
+  it("refuses an empty name or a voice that isn't there", async () => {
+    const { voices } = setup();
+    await voices.tell(call([0]));
+    const [ask] = voices.asks();
+    expect(voices.name(ask!.id, "  ")).toBe(false);
+    expect(voices.name("gone", "Mark")).toBe(false);
+  });
+
+  it("reads a broken file as no voices", () => {
+    const { file, host } = setup();
+    writeFileSync(file, "{not json");
+    expect(new CallVoices(file, host).counts()).toEqual({ named: 0, unnamed: 0 });
+  });
+});

@@ -61,6 +61,9 @@ import {
   SPEECH_MODELS,
   speechModels,
   VAD_MODEL,
+  VOICE_MODEL,
+  VOICE_MODEL_FILE,
+  SpeakerEmbedder,
   writeWav,
   type AgentCheck,
   type Capture,
@@ -141,6 +144,8 @@ import type {
   TaskInfo,
 } from "../shared/ipc.ts";
 import { CALL_CONSENT_DIALOG, CALL_KEPT_LINE, CallNotes, MAX_CALL_MS, MIC_LOST_LINE, type CallHost } from "./call-notes.ts";
+import { CallVoices, type Embedder } from "./call-voices.ts";
+import { voiceAskLine } from "../shared/voices.ts";
 import { CallOffer, callAppName, type OfferedApp, type OfferHost } from "./call-offer.ts";
 import { CallTap } from "./calltap.ts";
 import { cleanSpeechModel, fakeCallTranscriber, fakeTranscript, patchedSettings } from "./dictionary-settings.ts";
@@ -548,6 +553,10 @@ export class Controller {
   private cursorHelperStoppedTold = false;
   /** Notes on a call: a call is not a recording, and while one runs no recording starts (`CallNotes.refuse`). */
   private readonly calls: CallNotes;
+  /** "Remember voices": the voices heard on calls, kept on this Mac (<userData>/voices.json), never in a library. */
+  private readonly voices: CallVoices;
+  /** The voice model's download under way, so that a call's finish and the setting's switch share one. */
+  private voiceModelDownload: Promise<string | null> | null = null;
   /** The listening card of the call that runs, which the capsule goes back to instead of hiding (`setCapsule`); null with no call. */
   private callCard: CapsuleState | null = null;
   /** When to ask about an app that holds the microphone (`CallOffer`): the capsule's `call-offer` bar asks, and Take notes starts a call. */
@@ -781,6 +790,15 @@ export class Controller {
     this.hosted = new HostedModels(path.join(userData, "hosted"), () => this.broadcastProgress());
     this.firstRun = new FirstRunLog(path.join(userData, "first-run.json"));
     this.captureCount = new CaptureCount(path.join(userData, "captures.json"));
+    this.voices = new CallVoices(path.join(userData, "voices.json"), {
+      enabled: () => this.store.get().rememberVoices,
+      embedder: () => this.voiceEmbedder(),
+      now: () => new Date(),
+      changed: () => {
+        this.refreshPanel(); // Library asks about a voice no one has named
+        this.refreshSettings(); // Settings counts the voices kept
+      },
+    });
     this.calls = new CallNotes(this.callHost(path.join(userData, "calls")));
     this.offer = new CallOffer(this.offerHost()); // after the calls, which its host asks about
     this.dictations = new DictationHistory(path.join(userData, "dictations.jsonl"), () => this.dictationsChanged());
@@ -2878,6 +2896,7 @@ export class Controller {
       transcriber: () => this.callTranscriber(),
       // The app's everyday name (`callAppName`), so a folder an older Avanzel left with "zoom.us" reads "Zoom" too.
       captureCall: async (call) => (await this.librarian()).captureCall({ ...call, ...(call.app ? { app: callAppName(call.app) } : {}) }).path,
+      tellVoice: (call) => this.voices.tell({ ...call, app: call.app ? callAppName(call.app) : null }),
       listening: (startedAt) => {
         this.callCard = {
           kind: "listening",
@@ -2919,6 +2938,33 @@ export class Controller {
         );
       },
     };
+  }
+
+  /**
+   * The folder of the voice model on this Mac, downloaded first when it isn't here ("Remember voices"); null when it can't be had now (no
+   * network, say): that call's voice isn't told, and the next call tries again. One download at a time, which every caller shares.
+   */
+  private voiceModelDir(): Promise<string | null> {
+    const here = locateModel(VOICE_MODEL, this.modelsDir);
+    if (here) return Promise.resolve(here);
+    this.voiceModelDownload ??= downloadModels([VOICE_MODEL], this.modelsDir, {
+      baseUrl: process.env.AVANZEL_MODELS_URL || undefined, // unset: Hugging Face; the e2e tests set a local stand-in
+    })
+      .then(() => locateModel(VOICE_MODEL, this.modelsDir))
+      .catch((error: unknown) => {
+        console.warn("voice model", error);
+        return null;
+      })
+      .finally(() => {
+        this.voiceModelDownload = null;
+      });
+    return this.voiceModelDownload;
+  }
+
+  /** The voice model, loaded for one call's voice, which releases it once told (`CallVoices.tell`). */
+  private async voiceEmbedder(): Promise<Embedder | null> {
+    const dir = await this.voiceModelDir();
+    return dir ? SpeakerEmbedder.load(path.join(dir, VOICE_MODEL_FILE)) : null;
   }
 
   /** Avanzel's own processes, the main one and its helpers, once each: a call's tap leaves them out, and the offer never asks about them. */
@@ -5718,6 +5764,12 @@ export class Controller {
     if (action.startsWith("shelf-make:")) return void this.makePendingShelf(action.slice(11));
     if (action.startsWith("shelf-edit:")) return this.editPendingShelf(action.slice(11));
     if (action.startsWith("shelf-decline:")) return void this.declineShelf(action.slice(14));
+    // Library's question about a voice heard on a call: its name ("voice-name:<id>\n<name>"), or Forget this voice. The panel stays.
+    if (action.startsWith("voice-name:")) {
+      const [id = "", name = ""] = action.slice(11).split("\n");
+      return void this.voices.name(id, name);
+    }
+    if (action.startsWith("voice-forget:")) return this.voices.forget(action.slice(13));
     // A file a page names (a video, a screenshot), opened in the app the Mac opens it with. The panel keeps where it was, for the return.
     if (action.startsWith("open-file:")) return this.openLibraryFile(action.slice(10));
     // A file taken off a page ("remove-file:<page>\n<file>"): it goes to the Trash, and the page no longer names it.
@@ -6371,6 +6423,7 @@ export class Controller {
       opensInObsidian: !!vault && obsidianUrl(vault.root, "") !== null && this.obsidianInstalled(),
       update: this.updates.snapshot(),
       shelfSuggestions: vault ? this.pendingIn(vault.root).map(libraryAskOf) : [],
+      voiceAsks: this.voices.asks(),
       shelvesGoing: [...this.shelvesGoing].map(([folder, op]) => ({ folder, op })),
       study: this.study,
       studyOffer: vault ? this.studyOfferFor(vault) : false,
@@ -6544,6 +6597,7 @@ export class Controller {
       studyPreviewAsked: this.studyPreviewAsked,
       studyOfferDismissed: !!vault && this.store.get().studyOfferDismissed.includes(vault.root),
       mcpClients: [...MCP_CLIENTS],
+      voices: this.voices.counts(),
       claudeCodeSetup: this.claudeCodeSetup,
     };
   }
@@ -6627,6 +6681,9 @@ export class Controller {
     }
     if (JSON.stringify(before.cursorDictation) !== JSON.stringify(after.cursorDictation)) await this.applyCursorDictation();
     if (before.offerCallNotes !== after.offerCallNotes) this.applyCallOffer();
+    // On, the voice model comes now, so that the first call's voice is told; off, every voice kept is forgotten.
+    if (!before.rememberVoices && after.rememberVoices) void this.voiceModelDir();
+    if (before.rememberVoices && !after.rememberVoices) this.voices.forgetAll();
     if (JSON.stringify(before.voiceTrigger) !== JSON.stringify(after.voiceTrigger) || before.microphoneId !== after.microphoneId) {
       if (before.voiceTrigger.enabled !== after.voiceTrigger.enabled || before.microphoneId !== after.microphoneId) this.applyVoiceTrigger();
       this.refreshPanel(); // Capture shows the trigger as it is now
@@ -7455,8 +7512,11 @@ export class Controller {
           ranToItsEnd = true;
           filedNothing = !result.outcomes.length;
           this.fallAsleep(); // it ran to its end, whatever it found to file
+          // The review asks about the voices heard on calls that no one has named yet: Library holds the question.
+          const voices = voiceAskLine(this.voices.asks());
+          const withVoices = (body: string) => (voices ? `${body}\n${voices}` : body);
           if (filedNothing) {
-            notify(task.name, nothingFiled(left.size));
+            notify(task.name, withVoices(nothingFiled(left.size)));
             return;
           }
           for (const outcome of result.outcomes) this.keepSuggestion(library.root, outcome); // as a filing's (`runFiling`), oldest first
@@ -7470,7 +7530,7 @@ export class Controller {
           const digest = result.digestPath;
           notify(
             `${task.name}: ${filed} ${filed === 1 ? "thought" : "thoughts"} filed`,
-            failed.length ? notFiled(failed, filed) : `${agent} sorted today's inbox. Click to read the summary.`,
+            withVoices(failed.length ? notFiled(failed, filed) : `${agent} sorted today's inbox. Click to read the summary.`),
             digest ? () => this.openPage(path.relative(this.requireVault().root, digest)) : undefined,
           );
         } finally {

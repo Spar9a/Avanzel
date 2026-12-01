@@ -854,3 +854,15 @@ export const STUDY_FAILED_SAFE = "Nothing in your library changed. What was stud
  */
 export const clashLine = (folder: string): string => `Your ${folder} folder has the name of Avanzel's own ${folder}.`;
 export const CLASH_BODY = "Its notes stay where they are and weren't studied. Rename the folder to have them studied.";
+
+/**
+ * What Settings → General says under Remember voices: what it does and where the voices stay, then, while it is on, who it knows and
+ * how many voices wait for a name in Library; and that turning it off forgets them.
+ */
+export function rememberVoicesLine(on: boolean, voices: { named: number; unnamed: number }): string {
+  const what = "After a call, Avanzel puts a name on the other person by their voice. Voices stay on this Mac, never in your library.";
+  if (!on) return `${what} Turning this off forgets them.`;
+  const known = voices.named === 0 ? "It knows no one yet." : `It knows ${voices.named} ${voices.named === 1 ? "person" : "people"}.`;
+  const waiting = voices.unnamed === 0 ? "" : ` ${voices.unnamed} ${voices.unnamed === 1 ? "voice waits" : "voices wait"} for a name in Library.`;
+  return `${what} ${known}${waiting} Turning this off forgets them.`;
+}

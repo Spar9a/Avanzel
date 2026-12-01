@@ -17,12 +17,13 @@ import { ListeningControls } from "../common/listening-controls.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { prettyAccelerator } from "../../main/shortcuts.ts";
-import { isSettingsPane, PANEL_TABS, type AskResult, type AvanzelBridge, type ChatTurn, type PanelFiling, type PanelPage, type PanelReview, type PanelSnapshot, type PanelTab, type SettingsPane, type SettingsSnapshot, type LibraryShelfAsk, type Shortcuts } from "../../shared/ipc.ts";
+import { isSettingsPane, PANEL_TABS, type AskResult, type AvanzelBridge, type ChatTurn, type PanelFiling, type PanelPage, type PanelReview, type PanelSnapshot, type PanelTab, type SettingsPane, type SettingsSnapshot, type LibraryShelfAsk, type Shortcuts, type VoiceAsk } from "../../shared/ipc.ts";
+import { voiceAskBody, voiceQuestion } from "../../shared/voices.ts";
 import { AGENT_SHELF_ASK, agentShelfTitle, EDIT_FIRST, MAKE_SHELF, SAY_NO } from "../capsule/copy.ts";
 import { anyShelfOf } from "../common/shelf.ts";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { LEARN_LIBRARY, STUDY_FAILED_SAFE, STUDY_OFFER_BODY, STUDY_OFFER_LATER, STUDY_OFFER_TITLE, STUDY_READY_TITLE, STUDY_STOP, studyRunningLine, UPDATE_NOT_NOW, updateReadyState } from "../settings/copy.ts";
-import { CHAT_CLEARED, CHAT_EMPTY, CHAT_FIELD, CHAT_FIRST, CHAT_FOLLOW_UP, CONTINUE_IN_CHAT, NEW_CHAT, inboxLine, notesLabel, pageDay,reviewOutcome, reviewState, REVIEW_STUDY, shelfMakesLine, shelfQuestion, SORTS, sortLabel, sortPages, STUDY_OPEN_SETTINGS, type PageFilter, type PageSort } from "./copy.ts";
+import { CHAT_CLEARED, CHAT_EMPTY, CHAT_FIELD, CHAT_FIRST, CHAT_FOLLOW_UP, CONTINUE_IN_CHAT, NEW_CHAT, inboxLine, notesLabel, pageDay,reviewOutcome, reviewState, REVIEW_STUDY, shelfMakesLine, shelfQuestion, SORTS, sortLabel, sortPages, STUDY_OPEN_SETTINGS, FORGET_VOICE, SAVE_VOICE_NAME, VOICE_NAME_FIELD, type PageFilter, type PageSort } from "./copy.ts";
 import { shelfBusy, type ShelfPress } from "./shelf-busy.ts";
 import "./styles.css";
 
@@ -910,6 +911,38 @@ function ShelfQuestion({ ask, snap }: { ask: LibraryShelfAsk; snap: PanelSnapsho
 }
 
 /**
+ * Library's question about a voice heard on a call that no one has named ("Remember voices"): who was on that call, with the first words
+ * they said and, filled in, the name the voice sounded a little like. Save name names it (`voice-name:<id>\n<name>`), and later calls know
+ * them; Forget this voice drops it (`voice-forget:<id>`). Either way the question goes with main's next snapshot.
+ */
+function VoiceQuestion({ ask }: { ask: VoiceAsk }) {
+  const [name, setName] = useState(ask.maybe ?? "");
+  const [sent, setSent] = useState(false);
+  const named = name.trim();
+  const save = () => {
+    if (!named || sent) return;
+    setSent(true);
+    act(`voice-name:${ask.id}\n${named}`);
+  };
+  return (
+    <Notice
+      title={voiceQuestion(ask)}
+      actions={
+        <Actions align="start">
+          <Button size="small" variant="quiet" disabled={sent} onClick={() => act(`voice-forget:${ask.id}`)}>{FORGET_VOICE}</Button>
+          <Button size="small" variant="primary" busy={sent} disabled={!named} onClick={save}>{SAVE_VOICE_NAME}</Button>
+        </Actions>
+      }
+    >
+      <Stack gap={8}>
+        <Text variant="footnote" tone="secondary">{voiceAskBody(ask)}</Text>
+        <TextField label={VOICE_NAME_FIELD} value={name} onChange={setName} onEnter={save} disabled={sent} />
+      </Stack>
+    </Notice>
+  );
+}
+
+/**
  * Learn this library's card at the top of Library: while a study runs, how far it is, with Stop (busy once pressed, until the step in
  * flight ends); once one is ready, Review, which opens Settings → General on its review screen; a study that paused on a failed run, in
  * the engine's words, with Open Settings, where it goes on; else, while the library has folders of the owner's own to learn and the card
@@ -1325,6 +1358,7 @@ function Library({
       <Stack gap={16}>
         <StudyCard snap={snap} />
         {snap.shelfSuggestions.map((ask) => <ShelfQuestion key={ask.folder} ask={ask} snap={snap} />)}
+        {snap.voiceAsks.map((ask) => <VoiceQuestion key={ask.id} ask={ask} />)}
         {snap.reviews.length > 0 && (
           <Stack gap={12}>
             {snap.reviews.map((review) => <ReviewLine key={review.id} review={review} />)}
