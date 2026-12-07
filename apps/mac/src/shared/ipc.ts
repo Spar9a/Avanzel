@@ -871,9 +871,20 @@ export interface SettingsSnapshot {
   claudeCodeSetup: ClaudeCodeSetup;
   /**
    * The voices kept on this Mac (main/call-voices.ts): after every call the other side's voice is compared with them, and the notes name
-   * the person once the owner has named the voice. The people named, and the voices that wait for a name.
+   * the person once the owner has named the voice. The people named, and the voices that wait for a name, and the people named, by name.
    */
-  voices: { named: number; unnamed: number };
+  voices: { named: number; unnamed: number; people: VoicePerson[] };
+}
+
+/**
+ * A person Avanzel knows by voice, as Settings lists them to rename: the voice's id, its name, when it was last heard (ISO), and the other
+ * people's names it sounds alike to (VOICE_MAYBE or closer), which a rename to joins without asking whether they are one person.
+ */
+export interface VoicePerson {
+  id: string;
+  name: string;
+  lastHeard: string;
+  alike: string[];
 }
 
 /**
@@ -887,6 +898,8 @@ export interface VoiceAsk {
   app: string | null;
   excerpt: string;
   maybe?: string;
+  /** The people's names this voice sounds alike to (VOICE_MAYBE or closer): a name of theirs joins it unasked; any other known name asks. */
+  alike: string[];
 }
 
 /** One choice of a native pop-up menu, as Settings' pop-up buttons offer it. */
@@ -1442,6 +1455,11 @@ export interface AvanzelBridge {
     dismissStudyOffer(): void;
     /** Settings → General's Forget all voices: every voice kept on this Mac is forgotten, named or not. */
     forgetVoices(): Promise<SettingsSnapshot>;
+    /**
+     * Settings → General's Rename: the person known by the voice `id` is `name` from now on, and so is everything in the open library that
+     * names them (`Librarian.renamePerson`). `join` says the owner answered Same person to a name another voice has: they become one.
+     */
+    renameVoice(id: string, name: string, join: boolean): Promise<SettingsSnapshot>;
     /** The private model's key, which the app keeps in the Keychain and never hands to a window: a new one. */
     /** Starts downloading a hosted model, which goes on in the background; the answer is the snapshot as it is then. */
     downloadHosted(id: string): Promise<SettingsSnapshot>;
@@ -1810,6 +1828,8 @@ export interface PanelSnapshot {
   shelfSuggestions: LibraryShelfAsk[];
   /** The voices heard on calls that wait for a name ("Remember voices"), the most recent first: Library asks about each. */
   voiceAsks: VoiceAsk[];
+  /** The names of the people Avanzel knows by voice: a name typed for a voice that is one of these asks whether they are one person. */
+  voiceNames: string[];
   /**
    * The folders whose Make shelf or No is waiting for the library or running now, and which of the two: Library's button for that one is
    * busy until it ends, whether it was made, turned down or refused, and the others wait with it.

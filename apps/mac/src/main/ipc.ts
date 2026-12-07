@@ -117,6 +117,7 @@ export function registerIpc(controller: Controller): void {
   on("settings:drop-study-preview", () => controller.dropStudyPreview());
   on("settings:dismiss-study-offer", () => controller.dismissStudyOffer());
   handle("settings:forget-voices", () => controller.forgetVoices());
+  handle("settings:rename-voice", (_e, id: unknown, name: unknown, join: unknown) => controller.renameVoice(String(id), String(name), join === true));
   handle("settings:download-hosted", (_e, id: unknown) => controller.downloadHosted(String(id)));
   handle("settings:cancel-hosted-download", (_e, id: unknown) => controller.cancelHostedDownload(String(id)));
   handle("settings:cancel-speech-model-download", () => controller.cancelSpeechModelDownload());

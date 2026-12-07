@@ -2960,8 +2960,8 @@ export class Controller {
    * open library as the file mode says (`afterCapture`), and in another library at its next review. A call that can't be named (its
    * library gone, say) doesn't keep the others from being named.
    */
-  private async nameVoice(id: string, name: string): Promise<void> {
-    const calls = this.voices.name(id, name);
+  private async nameVoice(id: string, name: string, join = false): Promise<void> {
+    const calls = this.voices.name(id, name, { join });
     const clean = voiceName(name);
     if (!calls?.length || !clean) return;
     for (const call of calls) {
@@ -2977,6 +2977,33 @@ export class Controller {
     }
     this.pagesVersion += 1;
     this.refreshPanel();
+  }
+
+  /**
+   * Settings → General's Rename: the person known by the voice `id` is `name` from now on (`join`: the owner said Same person to a name
+   * another voice has). In the open library, everything that names them follows at once (`Librarian.renamePerson`: the call transcripts,
+   * their page, its file name and the links to it), and the note it leaves has the agent fix the old name left in text: filed now, or, when
+   * notes wait for the evening review, left for it without a capsule card (the owner is in Settings, not recording). A library that can't
+   * be renamed in keeps the voice renamed all the same.
+   */
+  async renameVoice(id: string, name: string, join: boolean): Promise<SettingsSnapshot> {
+    const old = this.voices.rename(id, name, { join });
+    const to = voiceName(name);
+    const vault = this.vault;
+    if (old !== null && vault) {
+      try {
+        // No agent runs here, and no speech: a librarian with the library's settings is all a rename needs.
+        const done = await new Librarian(vault, loadSettings(vault.root)).renamePerson(old, to);
+        if (this.vault === vault && this.store.get().fileMode !== "evening") {
+          this.afterCapture(done.note.path, `${old} is now called ${to}.`, null);
+        }
+      } catch (error) {
+        console.warn("rename person", error);
+      }
+      this.pagesVersion += 1;
+      this.refreshPanel();
+    }
+    return this.snapshot();
   }
 
   /** Settings → General's Forget all voices: every voice kept is forgotten, and the windows say so. */
@@ -5810,9 +5837,10 @@ export class Controller {
     if (action.startsWith("shelf-edit:")) return this.editPendingShelf(action.slice(11));
     if (action.startsWith("shelf-decline:")) return void this.declineShelf(action.slice(14));
     // Library's question about a voice heard on a call: its name ("voice-name:<id>\n<name>"), or Forget this voice. The panel stays.
-    if (action.startsWith("voice-name:")) {
+    // "voice-join:<id>\n<name>": the owner said Same person to a name another voice has, and the two become one.
+    if (action.startsWith("voice-name:") || action.startsWith("voice-join:")) {
       const [id = "", name = ""] = action.slice(11).split("\n");
-      return void this.nameVoice(id, name);
+      return void this.nameVoice(id, name, action.startsWith("voice-join:"));
     }
     if (action.startsWith("voice-forget:")) return this.voices.forget(action.slice(13));
     // A file a page names (a video, a screenshot), opened in the app the Mac opens it with. The panel keeps where it was, for the return.
@@ -6469,6 +6497,7 @@ export class Controller {
       update: this.updates.snapshot(),
       shelfSuggestions: vault ? this.pendingIn(vault.root).map(libraryAskOf) : [],
       voiceAsks: this.voices.asks(),
+      voiceNames: this.voices.names(),
       shelvesGoing: [...this.shelvesGoing].map(([folder, op]) => ({ folder, op })),
       study: this.study,
       studyOffer: vault ? this.studyOfferFor(vault) : false,

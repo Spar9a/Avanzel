@@ -11,6 +11,7 @@ import {
   forgetVoice,
   hearVoice,
   heardOnCall,
+  namedLike,
   nameVoice,
   parseVoices,
   unnamedVoices,
@@ -22,7 +23,7 @@ import {
   type VoiceCall,
   type VoiceIndex,
 } from "@avanzel/engine";
-import type { VoiceAsk } from "../shared/ipc.ts";
+import type { VoiceAsk, VoicePerson } from "../shared/ipc.ts";
 
 /** Library asks about this many unnamed voices at most, the most recently heard first. */
 export const MAX_VOICE_ASKS = 3;
@@ -108,13 +109,27 @@ export class CallVoices {
         app: v.heard?.app ?? null,
         excerpt: v.heard?.excerpt ?? "",
         ...(v.heard?.maybe ? { maybe: v.heard.maybe } : {}),
+        alike: namedLike(this.index, v.id),
       }));
   }
 
-  /** How many people are kept by name, and how many voices wait for one. */
-  counts(): { named: number; unnamed: number } {
-    const named = this.index.voices.filter((v) => v.name !== null).length;
-    return { named, unnamed: this.index.voices.length - named };
+  /** The people known by voice, by name (as they sort in the owner's language), for Settings to list and rename. */
+  people(): VoicePerson[] {
+    return this.index.voices
+      .filter((v) => v.name !== null)
+      .map((v) => ({ id: v.id, name: v.name!, lastHeard: v.lastHeard, alike: namedLike(this.index, v.id) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** The names of the people known by voice. */
+  names(): string[] {
+    return this.people().map((person) => person.name);
+  }
+
+  /** How many people are kept by name, and how many voices wait for one; and the people. */
+  counts(): { named: number; unnamed: number; people: VoicePerson[] } {
+    const people = this.people();
+    return { named: people.length, unnamed: this.index.voices.length - people.length, people };
   }
 
   /** The unnamed voice `voiceId` was the "Unknown speaker" of `call` (its library and capture id): naming the voice names that call too. */
@@ -124,18 +139,33 @@ export class CallVoices {
   }
 
   /**
-   * The voice `id` is `name` from now on (joined to a voice of that name already kept), and the calls whose transcripts called it "Unknown
-   * speaker" come back, for the caller to name them (`nameCallSpeaker`). Null for an empty name or a voice gone: the windows are told all
-   * the same, so a question whose Save name waits on main's answer is usable again.
+   * The voice `id` is `name` from now on, and the calls whose transcripts called it "Unknown speaker" come back, for the caller to name them
+   * (`nameCallSpeaker`). A name another voice has joins the two only when they sound alike or the owner said they are one person (`join`):
+   * two people never share a name. Null for an empty name, a voice gone, or a name taken by someone else: the windows are told all the same,
+   * so a question whose Save name waits on main's answer is usable again.
    */
-  name(id: string, name: string): VoiceCall[] | null {
+  name(id: string, name: string, { join = false }: { join?: boolean } = {}): VoiceCall[] | null {
     const voice = this.index.voices.find((v) => v.id === id);
-    if (!voiceName(name) || !voice) {
+    const next = voice && voiceName(name) ? nameVoice(this.index, id, name, { join }) : this.index;
+    if (next === this.index) {
       this.host.changed();
       return null;
     }
-    this.save(nameVoice(this.index, id, name));
-    return voice.calls ?? [];
+    this.save(next);
+    return voice!.calls ?? [];
+  }
+
+  /**
+   * The person known by the voice `id` is `name` from now on (`name`'s rules), and the name they had comes back, for the caller to rename
+   * them in the library; null when nothing changed: a voice gone or unnamed, an empty name, the same name, or one taken by someone else.
+   */
+  rename(id: string, name: string, { join = false }: { join?: boolean } = {}): string | null {
+    const old = this.index.voices.find((v) => v.id === id)?.name ?? null;
+    if (old === null || voiceName(name) === old) {
+      this.host.changed();
+      return null;
+    }
+    return this.name(id, name, { join }) === null ? null : old;
   }
 
   /** The voice `id` is forgotten. */

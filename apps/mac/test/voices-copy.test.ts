@@ -26,10 +26,10 @@ describe("the words about voices", () => {
 
   it("give the evening review one line when voices wait, and none when they don't", () => {
     expect(voiceAskLine([], NOW)).toBeNull();
-    expect(voiceAskLine([{ id: "a", app: "Zoom", heardAt: TODAY, excerpt: "" }], NOW)).toBe("Library asks who you spoke with on the Zoom call at 14:10.");
+    expect(voiceAskLine([{ id: "a", app: "Zoom", heardAt: TODAY, excerpt: "", alike: [] }], NOW)).toBe("Library asks who you spoke with on the Zoom call at 14:10.");
     const two = [
-      { id: "a", app: "Zoom", heardAt: TODAY, excerpt: "" },
-      { id: "b", app: null, heardAt: EARLIER, excerpt: "" },
+      { id: "a", app: "Zoom", heardAt: TODAY, excerpt: "", alike: [] },
+      { id: "b", app: null, heardAt: EARLIER, excerpt: "", alike: [] },
     ];
     expect(voiceAskLine(two, NOW)).toBe("Library asks who you spoke with on 2 calls.");
   });

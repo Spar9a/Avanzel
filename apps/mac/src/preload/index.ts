@@ -81,6 +81,7 @@ const bridge: AvanzelBridge = {
     dropStudyPreview: () => ipcRenderer.send("settings:drop-study-preview"),
     dismissStudyOffer: () => ipcRenderer.send("settings:dismiss-study-offer"),
     forgetVoices: () => ipcRenderer.invoke("settings:forget-voices"),
+    renameVoice: (id: string, name: string, join: boolean) => ipcRenderer.invoke("settings:rename-voice", id, name, join),
     downloadHosted: (id: string) => ipcRenderer.invoke("settings:download-hosted", id),
     cancelHostedDownload: (id: string) => ipcRenderer.invoke("settings:cancel-hosted-download", id),
     cancelSpeechModelDownload: () => ipcRenderer.invoke("settings:cancel-speech-model-download"),

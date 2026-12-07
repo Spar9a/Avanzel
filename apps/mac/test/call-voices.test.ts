@@ -63,9 +63,9 @@ describe("CallVoices", () => {
 
     expect(voices.name(ask!.id, "Mark")).toEqual([]); // no call was kept with it here
     expect(voices.asks()).toEqual([]);
-    expect(voices.counts()).toEqual({ named: 1, unnamed: 0 });
+    expect(voices.counts()).toMatchObject({ named: 1, unnamed: 0 });
     expect((await voices.tell(call([0])))?.label).toBe("Mark");
-    expect(new CallVoices(file, setup().host).counts()).toEqual({ named: 1, unnamed: 0 }); // it was kept on disk
+    expect(new CallVoices(file, setup().host).counts()).toMatchObject({ named: 1, unnamed: 0 }); // it was kept on disk
   });
 
   it("keeps the file readable by this user only, and never in a library", async () => {
@@ -81,7 +81,7 @@ describe("CallVoices", () => {
     const group = setup();
     expect(await group.voices.tell(call([0, 1, 0, 1]))).toBeNull();
     expect(group.log).toEqual(["released"]);
-    expect(group.voices.counts()).toEqual({ named: 0, unnamed: 0 });
+    expect(group.voices.counts()).toMatchObject({ named: 0, unnamed: 0 });
     expect(await setup({ embedder: null }).voices.tell(call([0]))).toBeNull();
     expect(await setup({ embedder: "throws" }).voices.tell(call([0]))).toBeNull();
   });
@@ -103,7 +103,7 @@ describe("CallVoices", () => {
     await voices.tell(call([0]));
     voices.forgetAll();
     expect(existsSync(file)).toBe(false);
-    expect(voices.counts()).toEqual({ named: 0, unnamed: 0 });
+    expect(voices.counts()).toEqual({ named: 0, unnamed: 0, people: [] });
   });
 
   it("refuses an empty name or a voice that isn't there", async () => {
@@ -131,12 +131,46 @@ describe("CallVoices", () => {
     // Named, it keeps no calls to name: a later call has the name already.
     const known = await voices.tell(call([0]));
     voices.heardOn(known!.voiceId, { library: "/lib", capture: "2026-12-03-100000-c" });
-    expect(voices.counts()).toEqual({ named: 1, unnamed: 0 });
+    expect(voices.counts()).toMatchObject({ named: 1, unnamed: 0 });
+  });
+
+  it("never lets two people share a name: a name another voice has, far from this one, joins them only when the owner says so", async () => {
+    const { voices, state } = setup();
+    await voices.tell(call([0]));
+    voices.name(voices.asks()[0]!.id, "Mark");
+    await voices.tell(call([1])); // wholly unlike Mark's
+    const [ask] = voices.asks();
+    expect(ask!.alike).toEqual([]);
+    expect(voices.names()).toEqual(["Mark"]);
+    const before = state.changes;
+    expect(voices.name(ask!.id, "mark")).toBeNull(); // someone else, or Mark in another language: the owner is asked first
+    expect(state.changes).toBe(before + 1);
+    expect(voices.counts()).toMatchObject({ named: 1, unnamed: 1 });
+    expect(voices.name(ask!.id, "mark", { join: true })).toEqual([]);
+    expect(voices.people()).toEqual([{ id: expect.any(String), name: "mark", lastHeard: NOW.toISOString(), alike: [] }]);
+    expect(voices.counts()).toMatchObject({ named: 1, unnamed: 0 });
+  });
+
+  it("renames a person, giving back the name they had, and nothing for the same name, an unnamed voice or a name taken", async () => {
+    const { voices } = setup();
+    await voices.tell(call([0]));
+    const marc = voices.asks()[0]!.id;
+    voices.name(marc, "Marc");
+    await voices.tell(call([1]));
+    const anna = voices.asks()[0]!.id;
+    expect(voices.rename(anna, "Anna")).toBeNull(); // unnamed: named in Library, not renamed
+    voices.name(anna, "Anna");
+    expect(voices.rename(marc, " Marc ")).toBeNull();
+    expect(voices.rename(marc, "Anna")).toBeNull();
+    expect(voices.rename(marc, "Mark Johnson")).toBe("Marc");
+    expect(voices.people().map((person) => person.name)).toEqual(["Anna", "Mark Johnson"]);
+    expect(voices.rename(marc, "anna", { join: true })).toBe("Mark Johnson");
+    expect(voices.names()).toEqual(["anna"]);
   });
 
   it("reads a broken file as no voices", () => {
     const { file, host } = setup();
     writeFileSync(file, "{not json");
-    expect(new CallVoices(file, host).counts()).toEqual({ named: 0, unnamed: 0 });
+    expect(new CallVoices(file, host).counts()).toEqual({ named: 0, unnamed: 0, people: [] });
   });
 });
