@@ -58,8 +58,12 @@ describe("the words about voices", () => {
     expect(lastHeardLine(TODAY, NOW)).toBe("Last heard today");
     expect(lastHeardLine(EARLIER, NOW)).toBe("Last heard 30 November");
     expect(lastHeardLine(new Date(2025, 4, 2).toISOString(), NOW)).toBe("Last heard 2 May 2025");
-    expect(renamedLine("Marc", "Mark", false)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes.");
-    expect(renamedLine("Marc", "Mark", true)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes tonight.");
+    const renamed = { from: "Marc", to: "Mark", joined: false, notes: "renamed" } as const;
+    expect(renamedLine(renamed, false)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes.");
+    expect(renamedLine(renamed, true)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes tonight.");
+    expect(renamedLine({ ...renamed, joined: true }, false)).toBe("Marc and Mark are one person now. Your agent fixes the name in your notes.");
+    expect(renamedLine({ ...renamed, notes: "none" }, false)).toBe("Renamed Marc to Mark.");
+    expect(renamedLine({ ...renamed, notes: "failed" }, false)).toBe("Renamed Marc to Mark. Your notes still say Marc, as the library couldn't be changed.");
   });
 
   it("never exclaim", () => {

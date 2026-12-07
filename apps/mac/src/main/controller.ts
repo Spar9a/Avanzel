@@ -236,7 +236,7 @@ import {
 } from "./windows.ts";
 import { libraryPages, pagePrompt, sourcesOnlyOf, withoutItem } from "./library-pages.ts";
 import { heardTrigger, withoutStopWord } from "../shared/trigger.ts";
-import type { AddingKind, ChatTurn, ClaudeCodeSetup, FileMode, PanelPage, PanelSnapshot, PanelTab, ShelfAsk, ShelfGoing, UpdateWait } from "../shared/ipc.ts";
+import type { AddingKind, ChatTurn, ClaudeCodeSetup, FileMode, PanelPage, PanelSnapshot, PanelTab, ShelfAsk, ShelfGoing, UpdateWait, VoiceRenamed } from "../shared/ipc.ts";
 import { mcpLaunch } from "./mcp-mode.ts";
 import { addToClaudeCode, execIn, isMcpClient, MCP_CLIENTS, setupSnippet } from "./mcp-setup.ts";
 
@@ -557,6 +557,8 @@ export class Controller {
   private readonly calls: CallNotes;
   /** The voices heard on calls, kept on this Mac (<userData>/voices.json), never in a library: every call's other side is told by them. */
   private readonly voices: CallVoices;
+  /** What Settings → General's last Rename did, for its row to say (`renameVoice`). */
+  private voiceRenamed: VoiceRenamed | null = null;
   /** The voice model's download under way, so that a call's start and its finish share one. */
   private voiceModelDownload: Promise<string | null> | null = null;
   /** The listening card of the call that runs, which the capsule goes back to instead of hiding (`setCapsule`); null with no call. */
@@ -2987,22 +2989,29 @@ export class Controller {
    * be renamed in keeps the voice renamed all the same.
    */
   async renameVoice(id: string, name: string, join: boolean): Promise<SettingsSnapshot> {
+    this.voiceRenamed = null;
     const old = this.voices.rename(id, name, { join });
+    if (old === null) return this.snapshot(); // refused: the row keeps its field
     const to = voiceName(name);
+    const joined = !this.voices.people().some((person) => person.id === id);
+    let notes: VoiceRenamed["notes"] = "none";
     const vault = this.vault;
-    if (old !== null && vault) {
+    if (vault) {
       try {
         // No agent runs here, and no speech: a librarian with the library's settings is all a rename needs.
         const done = await new Librarian(vault, loadSettings(vault.root)).renamePerson(old, to);
+        notes = "renamed";
         if (this.vault === vault && this.store.get().fileMode !== "evening") {
           this.afterCapture(done.note.path, `${old} is now called ${to}.`, null);
         }
       } catch (error) {
         console.warn("rename person", error);
+        notes = "failed";
       }
       this.pagesVersion += 1;
       this.refreshPanel();
     }
+    this.voiceRenamed = { from: old, to, joined, notes };
     return this.snapshot();
   }
 
@@ -6671,7 +6680,7 @@ export class Controller {
       studyPreviewAsked: this.studyPreviewAsked,
       studyOfferDismissed: !!vault && this.store.get().studyOfferDismissed.includes(vault.root),
       mcpClients: [...MCP_CLIENTS],
-      voices: this.voices.counts(),
+      voices: { ...this.voices.counts(), renamed: this.voiceRenamed },
       claudeCodeSetup: this.claudeCodeSetup,
     };
   }

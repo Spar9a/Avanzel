@@ -144,7 +144,8 @@ test("(d) Settings renames a person: the voice, their call, their page, its file
   writeFileSync(meeting, "---\ntitle: Budget\n---\n# Budget\n\nWith [[marc|Marc]]: Marc said the budget is ready.\n");
   const userData = withPeople(["Marc", "Anna"]);
   const { app } = await launchOn(library, { AVANZEL_USER_DATA: userData });
-  const general = paneOf(await openSettings(app), "General");
+  const settings = await openSettings(app);
+  const general = paneOf(settings, "General");
   await expect(general.getByText("Last heard today")).toHaveCount(2);
   await general.getByRole("button", { name: "Rename…" }).nth(1).click(); // sorted by name: Anna, then Marc
   const field = general.getByRole("textbox", { name: "Their name", exact: true });
@@ -154,12 +155,15 @@ test("(d) Settings renames a person: the voice, their call, their page, its file
   await field.fill("Anna");
   await general.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(general.getByText("You already know someone called Anna, whose voice sounds different. Is this the same person?")).toBeVisible();
-  await general.getByRole("button", { name: "Someone else", exact: true }).click();
+  await expect(general.getByRole("button", { name: "Same person", exact: true })).toBeFocused();
+  await settings.keyboard.press("Escape"); // Esc is Someone else
   await expect(general.getByText(/Two people can't share a name\./)).toBeVisible();
+  await expect(field).toBeFocused();
   await expect(general.getByRole("button", { name: "Rename", exact: true })).toBeDisabled();
   await field.fill("Mark Johnson");
   await general.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(general.getByText("Renamed Marc to Mark Johnson. Your agent fixes the name in your notes tonight.")).toBeVisible();
+  await expect(general.getByRole("button", { name: "Rename…" }).nth(1)).toBeFocused(); // back on the row's Rename…
   expect(voicesIn(userData).map((v) => v.name).sort()).toEqual(["Anna", "Mark Johnson"]);
   // The library: the call, the page under its new file name, the link to it; the words are the agent's to fix.
   expect(readFileSync(call, "utf8")).toContain("[00:03] Mark Johnson: The budget is ready.");
@@ -192,6 +196,7 @@ test("(f) Someone else keeps two people apart: Save name waits for a name no one
   const field = question(panel).getByRole("textbox", { name: "Their name", exact: true });
   await field.fill("Mark");
   await question(panel).getByRole("button", { name: "Save name", exact: true }).click();
+  await expect(question(panel).getByRole("button", { name: "Same person", exact: true })).toBeFocused();
   await question(panel).getByRole("button", { name: "Someone else", exact: true }).click();
   await expect(question(panel).getByText(/Two people can't share a name\. Add their surname, or something only they are called, such as Mark from Berlin\./)).toBeVisible();
   await expect(question(panel).getByRole("button", { name: "Save name", exact: true })).toBeDisabled();

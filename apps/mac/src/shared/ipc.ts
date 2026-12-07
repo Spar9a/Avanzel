@@ -873,7 +873,19 @@ export interface SettingsSnapshot {
    * The voices kept on this Mac (main/call-voices.ts): after every call the other side's voice is compared with them, and the notes name
    * the person once the owner has named the voice. The people named, and the voices that wait for a name, and the people named, by name.
    */
-  voices: { named: number; unnamed: number; people: VoicePerson[] };
+  voices: { named: number; unnamed: number; people: VoicePerson[]; renamed?: VoiceRenamed | null };
+}
+
+/**
+ * What Settings → General's last Rename did (null once another began, or when it changed nothing): the names, whether the voice joined
+ * the voice of the person called `to` (Same person), and what became of the open library's notes: `renamed` (and a note left for the
+ * agent), `none` (no library open), or `failed` (the voice is renamed, the notes still say `from`).
+ */
+export interface VoiceRenamed {
+  from: string;
+  to: string;
+  joined: boolean;
+  notes: "renamed" | "none" | "failed";
 }
 
 /**

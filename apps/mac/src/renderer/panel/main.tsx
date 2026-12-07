@@ -925,40 +925,60 @@ function ShelfQuestion({ ask, snap }: { ask: LibraryShelfAsk; snap: PanelSnapsho
 function VoiceQuestion({ ask, snap }: { ask: VoiceAsk; snap: PanelSnapshot }) {
   const [name, setName] = useState("");
   const [under, setUnder] = useState<PanelSnapshot | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
-  const [someone, setSomeone] = useState<string | null>(null); // the name they said belongs to someone else
+  const [asking, setAsking] = useState(false);
+  const [someone, setSomeone] = useState(false); // the owner said the name they typed is someone else's
+  const [focus, setFocus] = useState<"field" | "same" | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  const question = useRef<HTMLDivElement>(null);
   const sent = under === snap;
   const named = name.trim();
   const check = sameNameCheck(named, null, snap.voiceNames, ask.alike);
-  const taken = someone !== null && (check === "ask" || check === "join");
+  const taken = someone && check === "ask";
+  useEffect(() => {
+    if (focus === "field") field.current?.select();
+    if (focus === "same") Array.from(question.current?.querySelectorAll("button") ?? []).at(-1)?.focus();
+    if (focus !== null) setFocus(null);
+  }, [focus]);
   const send = (action: "voice-name" | "voice-join") => {
     setUnder(snap);
     act(`${action}:${ask.id}\n${named}`);
   };
   const save = () => {
     if (!named || sent || taken) return;
-    if (check === "ask") setAsking(named);
-    else send("voice-name");
+    if (check === "ask") {
+      setAsking(true);
+      setFocus("same");
+    } else send("voice-name");
   };
   const someoneElse = () => {
-    setSomeone(asking);
-    setAsking(null);
-    requestAnimationFrame(() => field.current?.select());
+    setSomeone(true);
+    setAsking(false);
+    setFocus("field");
   };
-  if (asking !== null) {
+  if (asking) {
     return (
-      <Notice
-        title={voiceQuestion(ask)}
-        actions={
-          <Actions align="start">
-            <Button size="small" variant="secondary" disabled={sent} onClick={someoneElse}>{SOMEONE_ELSE}</Button>
-            <Button size="small" variant="primary" busy={sent} onClick={() => send("voice-join")}>{SAME_PERSON}</Button>
-          </Actions>
-        }
+      <div
+        ref={question}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !sent) {
+            event.preventDefault();
+            event.stopPropagation(); // Esc answers the question here; it doesn't close the panel
+            someoneElse();
+          }
+        }}
       >
-        {sameNameQuestion(asking)}
-      </Notice>
+        <Notice
+          title={voiceQuestion(ask)}
+          actions={
+            <Actions align="start">
+              <Button size="small" variant="secondary" disabled={sent} onClick={someoneElse}>{SOMEONE_ELSE}</Button>
+              <Button size="small" variant="primary" busy={sent} onClick={() => send("voice-join")}>{SAME_PERSON}</Button>
+            </Actions>
+          }
+        >
+          {sameNameQuestion(named)}
+        </Notice>
+      </div>
     );
   }
   return (
@@ -980,8 +1000,7 @@ function VoiceQuestion({ ask, snap }: { ask: VoiceAsk; snap: PanelSnapshot }) {
           onChange={setName}
           onEnter={save}
           disabled={sent}
-          autoFocus={someone !== null}
-          description={taken && someone !== null ? nameTakenLine(someone) : undefined}
+          description={taken ? nameTakenLine(named) : undefined}
         />
       </Stack>
     </Notice>

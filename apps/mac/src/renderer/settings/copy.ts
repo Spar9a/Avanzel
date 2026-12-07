@@ -20,6 +20,7 @@ import {
   type UpdateWait,
 } from "../../shared/ipc.ts";
 import { NO_GIT_LINE, ownLine } from "../../shared/problems.ts";
+import type { VoiceRenamed } from "../../shared/ipc.ts";
 import { CURSOR_KEYS, cursorKeyName } from "../../shared/transcribing.ts";
 
 /**
@@ -878,10 +879,20 @@ export function lastHeardLine(iso: string, now: Date = new Date()): string {
   return `Last heard ${at.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}`;
 }
 
-/** What a person's row says once they are renamed: what changed, and that the agent fixes the old name in the notes' words. */
-export function renamedLine(from: string, to: string, evening: boolean): string {
-  return `Renamed ${from} to ${to}. Your agent fixes the name in your notes${evening ? " tonight" : ""}.`;
+/**
+ * What a person's row says once they are renamed (`VoiceRenamed`): what changed (a join is two voices that are one person now), and what
+ * became of the notes: the agent fixes the old name in their words, now or tonight; nothing, with no library open; or they still say it.
+ */
+export function renamedLine(renamed: VoiceRenamed, evening: boolean): string {
+  const { from, to } = renamed;
+  const done = renamed.joined ? `${from} and ${to} are one person now.` : `Renamed ${from} to ${to}.`;
+  if (renamed.notes === "none") return done;
+  if (renamed.notes === "failed") return `${done} Your notes still say ${from}, as the library couldn't be changed.`;
+  return `${done} Your agent fixes the name in your notes${evening ? " tonight" : ""}.`;
 }
+
+/** What a person's row says when a rename changed nothing (someone else took the name meanwhile, say). */
+export const RENAME_REFUSED = "That name couldn't be saved. Choose another.";
 
 /** A person's Rename…, the field it opens, and its buttons. */
 export const RENAME_PERSON = "Rename…";
