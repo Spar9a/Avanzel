@@ -34,6 +34,11 @@ export interface FilePromptOptions {
    * the owner gave the voice.
    */
   speaker?: { call: string; name: string } | null;
+  /**
+   * The capture says the owner renamed a person (`renamePerson`): the names, the person's page as Avanzel left it (null when it found no
+   * one page of theirs), and another page that has the new name already (null for none).
+   */
+  renamed?: { from: string; to: string; page: string | null; also: string | null } | null;
   /** The capture is a note left by one of the owner's other agents, named as it named itself (its `agent:` field). */
   agent?: string | null;
   /** The names and terms of the owner's dictionary, spelt as they want them (never the words they were heard as). */
@@ -100,6 +105,34 @@ function speakerNote(callRel: string, speaker: string): string {
     `write “${name}” and link them as a [[wikilink]] to their person page; make that page if there is none, and put the meeting on it, ` +
     "citing the call. Update the promises and tasks that were the unknown speaker's to name them. Don't write a second meeting page, and " +
     "don't change the transcript."
+  );
+}
+
+/** A name the owner typed, as the prompt quotes it: one line, no quote mark that could close the quote, no `$`. */
+function quotedName(name: string): string {
+  return plainLine(name).replaceAll("$", "").replace(/[`"“”„«»]/g, "'").slice(0, MAX_AGENT_NAME);
+}
+
+/** A library path the prompt names in code marks: no mark that could close them. */
+const pathMark = (rel: string): string => `\`${rel.replace(/[`\n\r]/g, "")}\``;
+
+function renameNote(renamed: { from: string; to: string; page: string | null; also: string | null }): string {
+  const from = quotedName(renamed.from);
+  const to = quotedName(renamed.to);
+  const done = renamed.page
+    ? `Avanzel has already changed their person page, ${pathMark(renamed.page)}: its title, its file name and every link to it, and the call ` +
+      `transcripts. Read the pages that link to it, and wherever they still write “${from}” for this person in their text, write “${to}”. `
+    : "Avanzel found no one person page for them, so it changed none; it has changed the call transcripts. If you find their page, set its " +
+      `title to “${to}” and add “${from}” to its aliases, without renaming the file. Wherever pages write “${from}” for this person in their ` +
+      `text, write “${to}”. `;
+  const also = renamed.also
+    ? `${pathMark(renamed.also)} has the name “${to}” too. If it is the same person, bring what the person page says onto it, citing as ` +
+      "usual, and leave the person page with one line that links to it; if not, leave both as they are. "
+    : "";
+  return (
+    `This capture says the owner renamed a person: “${from}” is now “${to}”, the same person with a corrected or fuller name. ${done}${also}` +
+    `Keep “${from}” in the page's aliases. Change only this person's name: someone else called “${from}” stays as they are. Don't rename ` +
+    "or move files, don't change anything in raw/ or inbox/, and don't make a new person page."
   );
 }
 
@@ -274,6 +307,7 @@ export function filePrompt(
     call = false,
     agent = null,
     speaker = null,
+    renamed = null,
     names = [],
     instructions = null,
     continues = null,
@@ -298,6 +332,7 @@ export function filePrompt(
   }
   if (call) notes.push(CALL);
   if (speaker) notes.push(speakerNote(speaker.call, speaker.name));
+  if (renamed) notes.push(renameNote(renamed));
   if (agent) notes.push(agentNote(agent));
   if (files) notes.push(FILES);
   const spelled = boundedNames(names);

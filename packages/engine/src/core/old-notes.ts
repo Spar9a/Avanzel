@@ -72,6 +72,23 @@ export function addAvanzelPages(root: string, pages: readonly string[]): void {
   if (list.avanzel.size !== before) writeList(root, list);
 }
 
+/**
+ * The note or page at `from` (library-relative) is at `to` now (a person's page renamed with them): whichever list kept it keeps it under
+ * its new path, so a page of Avanzel's stays one, and a note of the owner's stays protected. Nothing is written when neither kept it.
+ */
+export function renameLearnedPath(root: string, from: string, to: string): void {
+  const list = readList(root);
+  const old = from.normalize("NFC");
+  let changed = false;
+  for (const set of [list.notes, list.avanzel]) {
+    if (set.delete(old)) {
+      set.add(to.normalize("NFC"));
+      changed = true;
+    }
+  }
+  if (changed) writeList(root, list);
+}
+
 /** Whether `rel` is a Markdown file somewhere under one of `folders` (`folderKey`s), below its top level. */
 export function onFolders(folders: readonly string[], rel: string): boolean {
   const slash = rel.indexOf("/");

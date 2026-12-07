@@ -31,6 +31,7 @@ import {
 import { createInside, lstatOrNull, realFoldersTo, removeInside, replaceInside, writeInside } from "./inside.ts";
 import { parseDictionary } from "./dictionary.ts";
 import { CALL_SPEAKER_SOURCE } from "./call-speaker.ts";
+import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, type PersonRenamedFiles } from "./rename-person.ts";
 import { voiceName } from "./voices.ts";
 import { findNotes, type FoundNote } from "./notes-find.ts";
 import {
@@ -318,6 +319,12 @@ export interface ShelfResult {
   moved: string[];
   notMoved: ShelfPageKept[];
   folderKept: boolean;
+}
+
+/** What `renamePerson` did: its commit (null with no git or auto-commit off), what changed in the library, and the note left for the agent. */
+export interface PersonRenamed extends PersonRenamedFiles {
+  commit: string | null;
+  note: Capture;
 }
 
 /**
@@ -706,6 +713,30 @@ export class Librarian {
   }
 
   /**
+   * The person Avanzel knows as `from` is `to` from now on (the same person, a corrected or fuller name), as one library change, as a
+   * shelf operation is: under the lock, after the owner's own changes are committed, and as one commit. Avanzel changes at once what
+   * it can change exactly (`renamePersonFiles`: the call transcripts, the person's page, its file name and the links to it), logs it, and
+   * then leaves a `person-renamed` capture, outside that commit, for the agent to write the new name where the pages' text still has the
+   * old one. Refused for an empty name, or one that is the same as the old.
+   */
+  async renamePerson(from: string, to: string, now: Date = this.clock()): Promise<PersonRenamed> {
+    const names = renameNames(from, to);
+    if (!names || names.from === names.to) throw new AvanzelError("A person needs a new name. Type one.");
+    return this.vault.withLock(async () => {
+      await this.#commitOwnerChanges(`rename person ${names.from}`);
+      const files = renamePersonFiles(this.vault.root, names.from, names.to, this.settings.excludedFolders, localDate(now));
+      this.vault.appendLog("rename person", `${names.from} → ${names.to}`, now);
+      const commit = await this.#commit(`avanzel: rename person ${names.from} → ${names.to}`);
+      const note = this.vault.newCapture(`${names.from} is now called ${names.to}.`, {
+        source: PERSON_RENAMED_SOURCE,
+        context: { from: names.from, to: names.to, page: files.page ?? undefined, also: files.also ?? undefined },
+        now,
+      });
+      return { ...files, commit, note };
+    });
+  }
+
+  /**
    * One shelf operation, as the other runs that change the library are: under the lock, after the owner's own changes are
    * committed, and as one commit. `plan` reads the settings as they are on disk now, refuses what it must (before anything
    * changes), and says what the settings become and how to carry out the rest. The saved shelves are then also this librarian's.
@@ -866,6 +897,7 @@ export class Librarian {
     const found = this.#foundNotes(original.toString("utf8"), now);
     const call = this.#isCall(original.toString("utf8"));
     const speaker = this.#speakerOf(original.toString("utf8"));
+    const renamed = this.#renamedOf(original.toString("utf8"));
     const agent = this.#agentOf(original.toString("utf8"));
     // An agent's note speaks with the agent's voice only: what the owner's own captures can ask of a filing (a page to
     // continue, files they added) is not read from it.
@@ -876,6 +908,7 @@ export class Librarian {
       call,
       agent,
       speaker,
+      renamed,
       continues,
       files,
       names: parseDictionary(this.settings.voice.dictionary).map((entry) => entry.term),
@@ -1106,6 +1139,24 @@ export class Librarian {
     const name = voiceName(fields.get("speaker") ?? "");
     if (fields.get("source") !== CALL_SPEAKER_SOURCE || !/^[\w.-]+$/.test(id) || !name) return null;
     return { call: this.vault.relativePath(this.vault.archivePath(join(this.vault.inbox, `${id}.md`))), name };
+  }
+
+  /**
+   * The rename a `person-renamed` capture tells of (`renamePerson`): the names, and the pages it names, each only when it is a Markdown
+   * page inside the library (no `..`, no hidden folder), so that a field never points the agent elsewhere. Null for any other capture.
+   */
+  #renamedOf(captureText: string): { from: string; to: string; page: string | null; also: string | null } | null {
+    const [frontmatter] = splitFrontmatter(captureText);
+    const fields = frontmatterFields(frontmatter);
+    if (fields.get("source") !== PERSON_RENAMED_SOURCE) return null;
+    const names = renameNames(fields.get("from") ?? "", fields.get("to") ?? "");
+    if (!names) return null;
+    const page = (field: string): string | null => {
+      const rel = fields.get(field) ?? "";
+      const safe = rel.toLowerCase().endsWith(".md") && !rel.startsWith("/") && rel.split("/").every((part) => part !== "" && !part.startsWith("."));
+      return safe ? rel : null;
+    };
+    return { ...names, page: page("page"), also: page("also") };
   }
 
   /** Which of the owner's agents left the capture (its `agent:` field), or null when its `source` is not `agent`. */

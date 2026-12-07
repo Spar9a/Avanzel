@@ -22,6 +22,7 @@ export * from "./tasks.ts";
 export * from "./calls.ts";
 export * from "./voices.ts";
 export * from "./call-speaker.ts";
+export * from "./rename-person.ts";
 export * from "./dictionary.ts";
 export * from "./dictation-log.ts";
 export * from "./skills.ts";
