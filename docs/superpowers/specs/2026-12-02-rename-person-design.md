@@ -1,6 +1,6 @@
 # Rename a person Avanzel knows by voice
 
-Date: 2026-12-02. Branch `rename-person`. Status: design, not built.
+Date: 2026-12-02. Branch `rename-person`. Status: built 2026-12-07 (engine, app, e2e); not yet tried on a real library with a real agent.
 
 ## Why
 
@@ -224,3 +224,13 @@ voice, and still leaves the note: the agent may find the name in text.
   else, then a surname), in Library and in Settings; an engine test that a sixth sample pushes out the
   most alike one, not the only one of another language.
 - Docs: `docs/user/voice.md` and `docs/user/mac-app.md`.
+
+## As built (2026-12-07)
+
+- The same-name question reads "You already know someone called Mark, whose voice sounds different. Is this the same person?"
+  ("a Anna" read wrong). In Settings it is a `Notice` under the row, as in Library; the focus goes to Same person, and Esc is
+  Someone else.
+- After a rename the person's row says what became of the notes (`VoiceRenamed.notes`): renamed (the agent fixes the text, now or
+  tonight), none (no library open: only the voice changed), or failed (the notes still say the old name). A join says
+  "Marc and Mark are one person now."
+- In evening mode the agent's note waits for the review with no capsule card; otherwise it is filed at once, as a call-speaker note is.
