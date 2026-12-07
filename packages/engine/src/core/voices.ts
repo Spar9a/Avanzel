@@ -156,10 +156,57 @@ export function closestVoice(index: VoiceIndex, vector: ArrayLike<number>, voice
   return best;
 }
 
-/** `voice` with `vector` kept too, unless one it keeps sounds the same already; the oldest goes past MAX_VECTORS. */
+/**
+ * `vectors` (oldest first) cut to MAX_VECTORS: while there are more, the older of the two most alike goes. A voice is matched by its
+ * closest sample, so the samples that differ most are the ones worth keeping: one person in another language, on another microphone or
+ * in another room. The oldest going first would let five English calls push out the only Russian one.
+ */
+export function keptVectors(vectors: readonly number[][]): number[][] {
+  const kept = [...vectors];
+  while (kept.length > MAX_VECTORS) {
+    let drop = 0;
+    let best = -Infinity;
+    for (let i = 0; i < kept.length; i++) {
+      for (let j = i + 1; j < kept.length; j++) {
+        const score = cosine(kept[i]!, kept[j]!);
+        if (score > best) [best, drop] = [score, i];
+      }
+    }
+    kept.splice(drop, 1);
+  }
+  return kept;
+}
+
+/** `voice` with `vector` kept too, unless one it keeps sounds the same already; past MAX_VECTORS, as `keptVectors` says. */
 function withVector(voice: Voice, vector: readonly number[]): Voice {
   if (voice.vectors.some((v) => cosine(v, vector) >= SAME_SOUND)) return voice;
-  return { ...voice, vectors: [...voice.vectors, [...vector]].slice(-MAX_VECTORS) };
+  return { ...voice, vectors: keptVectors([...voice.vectors, [...vector]]) };
+}
+
+/** How alike two voices sound: their closest pair of samples' cosine. */
+export function voicesAlike(a: Voice, b: Voice): number {
+  return Math.max(...a.vectors.map((v) => closeness(b, v)));
+}
+
+/** A name as names are compared: one Unicode form, one case. */
+const nameKey = (name: string): string => voiceName(name).normalize("NFC").toLowerCase();
+
+/** The voice other than `id` that is called `name` already (in any case), or undefined. */
+function namedAlready(index: VoiceIndex, id: string, name: string): Voice | undefined {
+  const key = nameKey(name);
+  return key ? index.voices.find((v) => v.id !== id && v.name !== null && nameKey(v.name) === key) : undefined;
+}
+
+/** Whether a voice other than `id` is called `name` already: two people Avanzel knows by voice never share a name. */
+export function nameTaken(index: VoiceIndex, id: string, name: string): boolean {
+  return namedAlready(index, id, name) !== undefined;
+}
+
+/** The names of the other named voices that sound alike to the voice `id` (VOICE_MAYBE or closer): a name of theirs joins it unasked. */
+export function namedLike(index: VoiceIndex, id: string): string[] {
+  const voice = index.voices.find((v) => v.id === id);
+  if (!voice) return [];
+  return index.voices.filter((v) => v.id !== id && v.name !== null && voicesAlike(voice, v) >= VOICE_MAYBE).map((v) => v.name!);
 }
 
 /** The unnamed voices not heard for UNNAMED_KEPT_MS gone. */
@@ -209,18 +256,23 @@ export function hearVoice(
 const maybeOf = (heard: VoiceHeard | undefined): { maybe?: string } => (heard?.maybe ? { maybe: heard.maybe } : {});
 
 /**
- * The voice `id` named `name` (`voiceName`): when another voice has that name already (in any case), they are one person, and this one's
- * vectors join it (the newest kept). Unchanged for an empty name or an unknown id.
+ * The voice `id` named `name` (`voiceName`), or renamed, if it has a name already. When another voice has that name (in any case), they
+ * join only if they are one person: their voices sound alike (VOICE_MAYBE or closer), or the owner said so (`join`), as one person may
+ * sound unlike themselves in another language. The joined voice keeps the other's id, the name as typed now, and the samples of both
+ * that differ most (`keptVectors`). Two people never share a name: without either, nothing changes. Unchanged too for an empty name or
+ * an unknown id.
  */
-export function nameVoice(index: VoiceIndex, id: string, name: string): VoiceIndex {
+export function nameVoice(index: VoiceIndex, id: string, name: string, { join = false }: { join?: boolean } = {}): VoiceIndex {
   const clean = voiceName(name);
   const voice = index.voices.find((v) => v.id === id);
   if (!clean || !voice) return index;
-  const same = index.voices.find((v) => v.id !== id && v.name?.toLowerCase() === clean.toLowerCase());
+  const same = namedAlready(index, id, clean);
   if (same) {
-    const merged = voice.vectors.reduce(withVector, same);
+    if (!join && voicesAlike(voice, same) < VOICE_MAYBE) return index;
+    const vectors = keptVectors([...same.vectors, ...voice.vectors.filter((v) => !same.vectors.some((w) => cosine(v, w) >= SAME_SOUND))]);
     const lastHeard = Date.parse(voice.lastHeard) > Date.parse(same.lastHeard) ? voice.lastHeard : same.lastHeard;
-    return { ...index, voices: index.voices.filter((v) => v.id !== id).map((v) => (v.id === same.id ? { ...merged, lastHeard } : v)) };
+    const joined: Voice = { ...same, name: clean, vectors, lastHeard };
+    return { ...index, voices: index.voices.filter((v) => v.id !== id).map((v) => (v.id === same.id ? joined : v)) };
   }
   const { heard: _heard, calls: _calls, ...rest } = voice;
   return { ...index, voices: index.voices.map((v) => (v.id === id ? { ...rest, name: clean } : v)) };

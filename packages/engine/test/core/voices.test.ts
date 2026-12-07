@@ -5,8 +5,11 @@ import {
   forgetVoice,
   hearVoice,
   heardOnCall,
+  keptVectors,
   MAX_VOICE_CALLS,
   MAX_VECTORS,
+  namedLike,
+  nameTaken,
   nameVoice,
   parseVoices,
   UNKNOWN_SPEAKER,
@@ -14,6 +17,7 @@ import {
   unnamedVoices,
   voiceExcerpt,
   voiceName,
+  voicesAlike,
   voiceSpeech,
   type VoiceIndex,
 } from "../../src/core/voices.ts";
@@ -72,7 +76,7 @@ describe("hearVoice", () => {
     expect(hearVoice(anna, at(5), CALL, NOW, newId).voice.vectors).toHaveLength(1);
   });
 
-  it("keeps at most MAX_VECTORS of a voice, the oldest going first", () => {
+  it("keeps at most MAX_VECTORS of a voice, the one most like another going first", () => {
     const newId = ids();
     let index = withNamed(emptyVoices(), "Anna", 0, newId);
     for (let i = 1; i <= MAX_VECTORS + 2; i++) index = hearVoice(index, leaning(i * 72), CALL, NOW, newId).index; // the 6th and 7th repeat the 1st and 2nd
@@ -119,20 +123,67 @@ describe("nameVoice", () => {
     expect(voice).not.toHaveProperty("heard");
   });
 
-  it("joins a voice to one already of that name, in any case: one person on two microphones", () => {
+  it("joins a voice to one already of that name, in any case, when the owner says they are one person: one person on two microphones", () => {
     const newId = ids();
     const anna = withNamed(emptyVoices(), "Anna", 0, newId);
     const other = hearVoice(anna, at(70), CALL, later(1), newId);
-    const index = nameVoice(other.index, other.voice.id, "anna");
+    const index = nameVoice(other.index, other.voice.id, "anna", { join: true });
     expect(index.voices).toHaveLength(1);
-    expect(index.voices[0]).toMatchObject({ name: "Anna", lastHeard: later(1).toISOString() });
+    expect(index.voices[0]).toMatchObject({ name: "anna", lastHeard: later(1).toISOString() });
     expect(index.voices[0]!.vectors).toHaveLength(2);
+  });
+
+  it("joins a voice to a named one of the same name only when they sound alike, or the owner says they are one person", () => {
+    const newId = ids();
+    const mark = withNamed(emptyVoices(), "mark", 0, newId);
+    const far = hearVoice(mark, at(80), CALL, later(1), newId); // cos 80° ≈ 0.17: another Mark, or Mark in another language
+    expect(nameVoice(far.index, far.voice.id, "Mark")).toBe(far.index);
+    const joined = nameVoice(far.index, far.voice.id, "Mark", { join: true });
+    expect(joined.voices).toHaveLength(1);
+    expect(joined.voices[0]).toMatchObject({ id: "v1", name: "Mark", lastHeard: later(1).toISOString() }); // the spelling typed now
+    expect(joined.voices[0]!.vectors).toHaveLength(2);
+    const near = hearVoice(mark, at(55), CALL, later(1), newId); // cos 55° ≈ 0.57: alike, under VOICE_MATCH
+    expect(nameVoice(near.index, near.voice.id, "MARK").voices).toEqual([expect.objectContaining({ name: "MARK" })]);
+  });
+
+  it("renames a named voice, keeping its id, and lets a case-only change through", () => {
+    const newId = ids();
+    const marc = withNamed(emptyVoices(), "Marc", 0, newId);
+    expect(nameVoice(marc, "v1", "Mark").voices).toEqual([expect.objectContaining({ id: "v1", name: "Mark" })]);
+    expect(nameVoice(marc, "v1", "marc").voices[0]!.name).toBe("marc");
   });
 
   it("changes nothing for an empty name or a voice that isn't there", () => {
     const { index, voice } = hearVoice(emptyVoices(), at(0), CALL, NOW, ids());
     expect(nameVoice(index, voice.id, " : ")).toBe(index);
     expect(nameVoice(index, "gone", "Anna")).toBe(index);
+  });
+});
+
+describe("keptVectors", () => {
+  it("drops the older of the two most alike samples, so a lone sample of another language stays", () => {
+    const russian = at(90); // nothing like the English ones
+    const english = [72, 144, 216, 288, 360].map(leaning); // 0.75 apart side by side, 0.35 across
+    const kept = keptVectors([russian, ...english]);
+    expect(kept).toHaveLength(MAX_VECTORS);
+    expect(kept[0]).toEqual(russian);
+    expect(keptVectors([russian, english[0]!])).toEqual([russian, english[0]]);
+  });
+});
+
+describe("voicesAlike, namedLike and nameTaken", () => {
+  it("compares two voices by their closest samples, and lists the named voices alike to one", () => {
+    const newId = ids();
+    let index = withNamed(emptyVoices(), "Anna", 0, newId);
+    index = withNamed(index, "Boris", 170, newId);
+    const heard = hearVoice(index, at(55), CALL, NOW, newId);
+    const [anna, boris, them] = heard.index.voices;
+    expect(voicesAlike(anna!, them!)).toBeCloseTo(Math.cos((55 * Math.PI) / 180));
+    expect(namedLike(heard.index, them!.id)).toEqual(["Anna"]);
+    expect(voicesAlike(boris!, them!)).toBeLessThan(0);
+    expect(nameTaken(heard.index, them!.id, " anna ")).toBe(true);
+    expect(nameTaken(heard.index, "v1", "Anna")).toBe(false); // its own name
+    expect(nameTaken(heard.index, them!.id, "Vera")).toBe(false);
   });
 });
 
