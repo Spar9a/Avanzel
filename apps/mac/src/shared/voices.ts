@@ -43,7 +43,7 @@ export function sameNameCheck(name: string, own: string | null, names: readonly 
 
 /** The question when a name typed for a voice is someone's whose voice sounds different. */
 export function sameNameQuestion(name: string): string {
-  return `You already know a ${name.trim()} whose voice sounds different. Is this the same person?`;
+  return `You already know someone called ${name.trim()}, whose voice sounds different. Is this the same person?`;
 }
 
 /** The answers to `sameNameQuestion`. */

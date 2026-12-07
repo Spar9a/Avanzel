@@ -103,7 +103,7 @@ NFC): Rename in Settings, and Save name in Library alike.
   closer): they are one person on another day, microphone or language. They join without a
   question, under the name as typed now.
 - **They sound further apart:** the row (Settings) or the question (Library) asks, in place of its
-  field: "You already know a Mark whose voice sounds different. Is this the same person?" with
+  field: "You already know someone called Mark, whose voice sounds different. Is this the same person?" with
   **Someone else** and **Same person** (primary).
   - **Same person:** they join, and every sample of both is kept (see "Keeping samples"). The voice
     of one person in two languages may score low, so the owner's word wins over the score.

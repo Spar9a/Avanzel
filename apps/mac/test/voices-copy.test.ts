@@ -53,7 +53,7 @@ describe("the words about voices", () => {
   });
 
   it("ask, and say how to tell two people apart, in plain words", () => {
-    expect(sameNameQuestion("Mark")).toBe("You already know a Mark whose voice sounds different. Is this the same person?");
+    expect(sameNameQuestion("Mark")).toBe("You already know someone called Mark, whose voice sounds different. Is this the same person?");
     expect(nameTakenLine("Mark")).toBe("Two people can't share a name. Add their surname, or something only they are called, such as Mark from Berlin.");
     expect(lastHeardLine(TODAY, NOW)).toBe("Last heard today");
     expect(lastHeardLine(EARLIER, NOW)).toBe("Last heard 30 November");
