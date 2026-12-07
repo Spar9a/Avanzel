@@ -25,6 +25,36 @@ export function voiceAskBody(ask: Pick<VoiceAsk, "excerpt" | "maybe">): string {
   return [said, like, "Name them once, and later calls will know them."].filter(Boolean).join(" ");
 }
 
+/** A name as names are compared: one Unicode form, one case, no spaces around it. */
+const nameKey = (name: string): string => name.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * What saving `name` for a voice would do, given the name it has (`own`, null for a voice no one named), the people Avanzel knows by
+ * voice (`names`) and those it sounds alike to (`alike`): `same`, its own name again (nothing to save); `free`, no one has it; `join`,
+ * someone it sounds alike to has it, so they are one person and become one; `ask`, someone it doesn't sound like has it, so the owner
+ * is asked whether they are the same person first. Two people never share a name.
+ */
+export function sameNameCheck(name: string, own: string | null, names: readonly string[], alike: readonly string[]): "same" | "free" | "join" | "ask" {
+  const key = nameKey(name);
+  if (own !== null && key === nameKey(own)) return name.trim() === own ? "same" : "free"; // a change of case is a rename
+  if (!names.some((known) => nameKey(known) === key)) return "free";
+  return alike.some((known) => nameKey(known) === key) ? "join" : "ask";
+}
+
+/** The question when a name typed for a voice is someone's whose voice sounds different. */
+export function sameNameQuestion(name: string): string {
+  return `You already know a ${name.trim()} whose voice sounds different. Is this the same person?`;
+}
+
+/** The answers to `sameNameQuestion`. */
+export const SOMEONE_ELSE = "Someone else";
+export const SAME_PERSON = "Same person";
+
+/** What the field says after Someone else, until the name is one no one has. */
+export function nameTakenLine(name: string): string {
+  return `Two people can't share a name. Add their surname, or something only they are called, such as ${name.trim()} from Berlin.`;
+}
+
 /** The evening review's line about the voices waiting for a name, or null when none wait. */
 export function voiceAskLine(asks: readonly VoiceAsk[], now: Date = new Date()): string | null {
   if (asks.length === 0) return null;

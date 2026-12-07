@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { voicesLine } from "../src/renderer/settings/copy.ts";
-import { callWhen, voiceAskBody, voiceAskLine, voiceQuestion } from "../src/shared/voices.ts";
+import { lastHeardLine, renamedLine, voicesLine } from "../src/renderer/settings/copy.ts";
+import { callWhen, nameTakenLine, sameNameCheck, sameNameQuestion, voiceAskBody, voiceAskLine, voiceQuestion } from "../src/shared/voices.ts";
 
 const NOW = new Date(2026, 11, 1, 21, 0);
 const TODAY = new Date(2026, 11, 1, 14, 10).toISOString();
@@ -40,6 +40,26 @@ describe("the words about voices", () => {
     );
     expect(voicesLine({ named: 1, unnamed: 2 })).toMatch(/Avanzel knows 1 person by voice\. 2 voices wait for a name in Library\.$/);
     expect(voicesLine({ named: 3, unnamed: 1 })).toMatch(/Avanzel knows 3 people by voice\. 1 voice waits for a name in Library\.$/);
+  });
+
+  it("tell whether a name is free, joins someone alike, or asks about someone who sounds different", () => {
+    const names = ["Mark", "Anna"];
+    expect(sameNameCheck("Vera", null, names, [])).toBe("free");
+    expect(sameNameCheck(" mark ", null, names, [])).toBe("ask");
+    expect(sameNameCheck("MARK", null, names, ["Mark"])).toBe("join");
+    expect(sameNameCheck("Mark", "Mark", names, [])).toBe("same"); // renaming to the name they have: nothing to save
+    expect(sameNameCheck("mark", "Mark", names, [])).toBe("free"); // a change of case is a rename
+    expect(sameNameCheck("Anna", "Mark", names, [])).toBe("ask");
+  });
+
+  it("ask, and say how to tell two people apart, in plain words", () => {
+    expect(sameNameQuestion("Mark")).toBe("You already know a Mark whose voice sounds different. Is this the same person?");
+    expect(nameTakenLine("Mark")).toBe("Two people can't share a name. Add their surname, or something only they are called, such as Mark from Berlin.");
+    expect(lastHeardLine(TODAY, NOW)).toBe("Last heard today");
+    expect(lastHeardLine(EARLIER, NOW)).toBe("Last heard 30 November");
+    expect(lastHeardLine(new Date(2025, 4, 2).toISOString(), NOW)).toBe("Last heard 2 May 2025");
+    expect(renamedLine("Marc", "Mark", false)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes.");
+    expect(renamedLine("Marc", "Mark", true)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes tonight.");
   });
 
   it("never exclaim", () => {

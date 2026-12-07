@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createRoot } from "react-dom/client";
 import { prettyAccelerator } from "../../main/shortcuts.ts";
 import { isSettingsPane, PANEL_TABS, type AskResult, type AvanzelBridge, type ChatTurn, type PanelFiling, type PanelPage, type PanelReview, type PanelSnapshot, type PanelTab, type SettingsPane, type SettingsSnapshot, type LibraryShelfAsk, type Shortcuts, type VoiceAsk } from "../../shared/ipc.ts";
-import { voiceAskBody, voiceQuestion } from "../../shared/voices.ts";
+import { nameTakenLine, SAME_PERSON, sameNameCheck, sameNameQuestion, SOMEONE_ELSE, voiceAskBody, voiceQuestion } from "../../shared/voices.ts";
 import { AGENT_SHELF_ASK, agentShelfTitle, EDIT_FIRST, MAKE_SHELF, SAY_NO } from "../capsule/copy.ts";
 import { anyShelfOf } from "../common/shelf.ts";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
@@ -916,30 +916,73 @@ function ShelfQuestion({ ask, snap }: { ask: LibraryShelfAsk; snap: PanelSnapsho
  * from joining a stranger's voice to someone's). Save name names it (`voice-name:<id>\n<name>`), and later calls know them; Forget this
  * voice drops it (`voice-forget:<id>`). Either way the question goes with main's next snapshot, and a press is busy only until that
  * snapshot comes (`under`), so a name main refuses leaves the card usable.
+ *
+ * Two people never share a name. A name someone Avanzel knows has, whose voice this one doesn't sound like (`sameNameCheck`), asks
+ * first whether they are the same person: Same person joins them (`voice-join:<id>\n<name>`), as one person in another language may
+ * sound unlike themselves; Someone else brings the field back, its name selected, saying to add a surname, and Save waits until no one
+ * has the name. A name of someone it sounds alike to joins them unasked.
  */
 function VoiceQuestion({ ask, snap }: { ask: VoiceAsk; snap: PanelSnapshot }) {
   const [name, setName] = useState("");
   const [under, setUnder] = useState<PanelSnapshot | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [someone, setSomeone] = useState<string | null>(null); // the name they said belongs to someone else
+  const field = useRef<HTMLInputElement>(null);
   const sent = under === snap;
   const named = name.trim();
-  const save = () => {
-    if (!named || sent) return;
+  const check = sameNameCheck(named, null, snap.voiceNames, ask.alike);
+  const taken = someone !== null && (check === "ask" || check === "join");
+  const send = (action: "voice-name" | "voice-join") => {
     setUnder(snap);
-    act(`voice-name:${ask.id}\n${named}`);
+    act(`${action}:${ask.id}\n${named}`);
   };
+  const save = () => {
+    if (!named || sent || taken) return;
+    if (check === "ask") setAsking(named);
+    else send("voice-name");
+  };
+  const someoneElse = () => {
+    setSomeone(asking);
+    setAsking(null);
+    requestAnimationFrame(() => field.current?.select());
+  };
+  if (asking !== null) {
+    return (
+      <Notice
+        title={voiceQuestion(ask)}
+        actions={
+          <Actions align="start">
+            <Button size="small" variant="secondary" disabled={sent} onClick={someoneElse}>{SOMEONE_ELSE}</Button>
+            <Button size="small" variant="primary" busy={sent} onClick={() => send("voice-join")}>{SAME_PERSON}</Button>
+          </Actions>
+        }
+      >
+        {sameNameQuestion(asking)}
+      </Notice>
+    );
+  }
   return (
     <Notice
       title={voiceQuestion(ask)}
       actions={
         <Actions align="start">
           <Button size="small" variant="quiet" disabled={sent} onClick={() => act(`voice-forget:${ask.id}`)}>{FORGET_VOICE}</Button>
-          <Button size="small" variant="primary" busy={sent} disabled={!named} onClick={save}>{SAVE_VOICE_NAME}</Button>
+          <Button size="small" variant="primary" busy={sent} disabled={!named || taken} onClick={save}>{SAVE_VOICE_NAME}</Button>
         </Actions>
       }
     >
       <Stack gap={8}>
         <Text variant="footnote" tone="secondary">{voiceAskBody(ask)}</Text>
-        <TextField label={VOICE_NAME_FIELD} value={name} onChange={setName} onEnter={save} disabled={sent} />
+        <TextField
+          ref={field}
+          label={VOICE_NAME_FIELD}
+          value={name}
+          onChange={setName}
+          onEnter={save}
+          disabled={sent}
+          autoFocus={someone !== null}
+          description={taken && someone !== null ? nameTakenLine(someone) : undefined}
+        />
       </Stack>
     </Notice>
   );

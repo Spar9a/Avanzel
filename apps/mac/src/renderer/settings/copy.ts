@@ -870,3 +870,21 @@ export function voicesLine(voices: { named: number; unnamed: number }): string {
 export const FORGET_VOICES = "Forget all voices…";
 export const FORGET_VOICES_QUESTION = "Forget every voice Avanzel knows?";
 export const FORGET_VOICES_VERB = "Forget";
+
+/** A person's row under Voices: when Avanzel last heard them, "Last heard today" or "Last heard 1 December". */
+export function lastHeardLine(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (at.toDateString() === now.toDateString()) return "Last heard today";
+  return `Last heard ${at.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}`;
+}
+
+/** What a person's row says once they are renamed: what changed, and that the agent fixes the old name in the notes' words. */
+export function renamedLine(from: string, to: string, evening: boolean): string {
+  return `Renamed ${from} to ${to}. Your agent fixes the name in your notes${evening ? " tonight" : ""}.`;
+}
+
+/** A person's Rename…, the field it opens, and its buttons. */
+export const RENAME_PERSON = "Rename…";
+export const PERSON_NAME_FIELD = "Their name";
+export const RENAME_CANCEL = "Cancel";
+export const RENAME_VERB = "Rename";

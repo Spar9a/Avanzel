@@ -1,10 +1,11 @@
 // Settings → General: the library, where it is and what it holds, with its shelves under it, and the shelves of your own (panes/Shelves.tsx); when a thought is
 // filed; Avanzel's version and its updates; and opening at login. Without a library, the Notice that says why stands where
 // the library would be, and the other groups follow as usual. Each control applies at once. The shortcuts have a pane of their own.
-import { Actions, Button, Confirm, Group, GroupRow, Notice, Progress, Row, Segmented, ShelfDrawer, Stack, Switch, Text, type SegmentedOption } from "@avanzel/ui";
-import { useState, type ReactNode } from "react";
-import type { FileMode, UpdateStatus } from "../../../shared/ipc.ts";
-import { fileModeLine, FORGET_VOICES, FORGET_VOICES_QUESTION, FORGET_VOICES_VERB, libraryLine, voicesLine, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
+import { Actions, Button, Confirm, Group, GroupRow, Notice, Progress, Row, Segmented, ShelfDrawer, Stack, Switch, Text, TextField, type SegmentedOption } from "@avanzel/ui";
+import { Fragment, useRef, useState, type ReactNode } from "react";
+import type { FileMode, UpdateStatus, VoicePerson } from "../../../shared/ipc.ts";
+import { nameTakenLine, SAME_PERSON, sameNameCheck, sameNameQuestion, SOMEONE_ELSE } from "../../../shared/voices.ts";
+import { fileModeLine, FORGET_VOICES, FORGET_VOICES_QUESTION, FORGET_VOICES_VERB, lastHeardLine, libraryLine, PERSON_NAME_FIELD, RENAME_CANCEL, RENAME_PERSON, RENAME_VERB, renamedLine, voicesLine, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
 import { attemptChange, NoLibrary, type PaneProps } from "../parts.tsx";
 import type { ReviewEdits } from "./Reviews.tsx";
 import { Shelves } from "./Shelves.tsx";
@@ -37,6 +38,111 @@ function VoicesRow(props: PaneProps): ReactNode {
         </Button>
       </Confirm>
     </GroupRow>
+  );
+}
+
+/** What a person's row is doing: showing them, renaming them (the name typed, and the name said to be someone else's), or asking. */
+type Renaming = { id: string; name: string; someone: string | null; asking: boolean };
+
+/**
+ * The people Avanzel knows by voice, a row each under Voices, sorted by name: when they were last heard, and Rename…, which turns the row
+ * into their name in a field with Cancel and Rename (one row at a time; Esc is Cancel). A rename changes the voice and, in the open
+ * library, everything that names them; the row then says so. A name someone else has, whose voice this one doesn't sound like, asks
+ * first whether they are the same person (`sameNameCheck`): Same person joins them; Someone else brings the field back, saying to add a
+ * surname, and Rename waits until no one has the name.
+ */
+function PeopleRows(props: PaneProps): ReactNode {
+  const { people } = props.snap.voices;
+  const [renaming, setRenaming] = useState<Renaming | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [renamed, setRenamed] = useState<{ id: string; from: string; to: string } | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const names = people.map((person) => person.name);
+  const evening = props.snap.app.fileMode === "evening";
+
+  const rename = async (person: VoicePerson, name: string, join: boolean) => {
+    setSaving(true);
+    const next = await props.attempt(() => api.renameVoice(person.id, name, join));
+    setSaving(false);
+    if (!next) return;
+    props.onChange(next);
+    setRenaming(null);
+    setRenamed({ id: person.id, from: person.name, to: name });
+  };
+
+  return (
+    <>
+      {people.map((person) => {
+        const editing = renaming?.id === person.id ? renaming : null;
+        if (!editing) {
+          const line = renamed?.id === person.id && renamed.to === person.name ? renamedLine(renamed.from, renamed.to, evening) : lastHeardLine(person.lastHeard);
+          return (
+            <GroupRow key={person.id} label={person.name} description={line} live={renamed?.id === person.id}>
+              <Button size="small" variant="secondary" disabled={renaming !== null} onClick={() => setRenaming({ id: person.id, name: person.name, someone: null, asking: false })}>
+                {RENAME_PERSON}
+              </Button>
+            </GroupRow>
+          );
+        }
+        const typed = editing.name.trim();
+        const check = sameNameCheck(typed, person.name, names, person.alike);
+        const taken = editing.someone !== null && (check === "ask" || check === "join");
+        const ready = typed !== "" && check !== "same" && !taken;
+        const cancel = () => setRenaming(null);
+        const save = () => {
+          if (!ready || saving) return;
+          if (check === "ask") setRenaming({ ...editing, asking: true });
+          else void rename(person, typed, false);
+        };
+        if (editing.asking) {
+          return (
+            <Fragment key={person.id}>
+              <GroupRow label={person.name} description={sameNameQuestion(typed)} live />
+              <div className="settings-editor">
+                <Actions>
+                  <Button
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={() => {
+                      setRenaming({ ...editing, someone: typed, asking: false });
+                      requestAnimationFrame(() => field.current?.select());
+                    }}
+                  >
+                    {SOMEONE_ELSE}
+                  </Button>
+                  <Button variant="primary" busy={saving} onClick={() => void rename(person, typed, true)}>{SAME_PERSON}</Button>
+                </Actions>
+              </div>
+            </Fragment>
+          );
+        }
+        return (
+          <Fragment key={person.id}>
+            <GroupRow label={person.name}>
+              <div className="settings-field">
+                <TextField
+                  ref={field}
+                  label={PERSON_NAME_FIELD}
+                  labelHidden
+                  value={editing.name}
+                  autoFocus
+                  description={taken && editing.someone !== null ? nameTakenLine(editing.someone) : undefined}
+                  onChange={(name) => setRenaming({ ...editing, name })}
+                  onEnter={save}
+                  onEscape={cancel}
+                />
+              </div>
+            </GroupRow>
+            <div className="settings-editor">
+              <Actions>
+                <Button variant="quiet" onClick={cancel}>{RENAME_CANCEL}</Button>
+                <Button variant="primary" busy={saving} disabled={!ready} onClick={save}>{RENAME_VERB}</Button>
+              </Actions>
+            </div>
+          </Fragment>
+        );
+      })}
+    </>
   );
 }
 
@@ -191,6 +297,7 @@ export function General(props: PaneProps & { edits: ReviewEdits; review: StudyRe
           onChange={(offerCallNotes) => attemptChange(props, () => api.setApp({ offerCallNotes }))}
         />
         <VoicesRow {...props} />
+        <PeopleRows {...props} />
       </Group>
       <UpdatesGroup {...props} />
       <Group label="Startup">
