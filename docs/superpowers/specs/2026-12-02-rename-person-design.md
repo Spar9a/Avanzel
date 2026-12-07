@@ -17,6 +17,10 @@ A rename is always **the same person with a better name**: a fixed spelling or a
 ## Goals
 
 - Settings lists the people Avanzel knows by voice, each with **Rename…**.
+- No two people Avanzel knows by voice share a name: a name another voice has joins them only when
+  their voices sound alike or the owner says they are the same person; otherwise the owner gives a
+  surname or something unique.
+- One person's samples from different languages and microphones stay once they share a name.
 - Renaming changes, in the open library:
   1. the voice's name in `voices.json` (later calls use the new name);
   2. every call transcript that names them: its `speaker:` field and each `[mm:ss] Old: ` line;
@@ -42,8 +46,11 @@ A rename is always **the same person with a better name**: a fixed spelling or a
 - A broken link anywhere after a rename.
 - Touching anything but the person: another page that happens to have the old name as its title in
   another shelf, a capture that isn't a call, the owner's own words in raw/ dictations.
-- Two people of the same name: if the new name is another voice's name, the voices join (as Save
-  name does today), and the people list shows one row.
+- Two people of one name. Today Save name joins a voice to any voice of the same name without asking,
+  so two different Marks become one voice and share one page. From now on two people Avanzel knows
+  by voice never share a name: see "Same name" below.
+- Losing one language's voice. One person speaking Russian on one call and English on another may
+  sound far enough apart to be asked about twice; once both carry one name, both samples must stay.
 
 ## Approaches
 
@@ -78,12 +85,42 @@ closes: "Renamed Marc to Mark. Your agent fixes the name in your notes." (with t
 
 1. `voiceName(name)` cleans it; nothing for an empty name, an unknown or unnamed voice, or the same
    name exactly.
-2. `CallVoices.rename(id, name)` renames the voice (`nameVoice` already joins it to a voice of that
-   name) and returns the old name.
-3. If a library is open: `librarian.renamePerson(old, new)` under the vault lock (see below).
-4. If it left a note: `afterCapture(note.path, "Marc is now called Mark.", null)`, as `nameVoice`
+2. When another voice already has that name, the "Same name" check below runs first: a rename that
+   has to ask returns `{ asked: "same-name", name }` and changes nothing yet.
+3. `CallVoices.rename(id, name, { join })` renames the voice (joining it to the voice of that name
+   when the check allows) and returns the old name.
+4. If a library is open: `librarian.renamePerson(old, new)` under the vault lock (see below).
+5. If it left a note: `afterCapture(note.path, "Marc is now called Mark.", null)`, as `nameVoice`
    does for a call-speaker note.
-5. `pagesVersion += 1`, refresh panel and settings.
+6. `pagesVersion += 1`, refresh panel and settings.
+
+### Same name: one person, or two? (owner, 2026-12-07)
+
+Runs whenever a voice gets a name another voice already has (compared case-insensitively, after
+NFC): Rename in Settings, and Save name in Library alike.
+
+- **The voices sound alike** (their closest pair of samples at `VOICE_MAYBE`, cosine 0.45, or
+  closer): they are one person on another day, microphone or language. They join without a
+  question, under the name as typed now.
+- **They sound further apart:** the row (Settings) or the question (Library) asks, in place of its
+  field: "You already know a Mark whose voice sounds different. Is this the same person?" with
+  **Someone else** and **Same person** (primary).
+  - **Same person:** they join, and every sample of both is kept (see "Keeping samples"). The voice
+    of one person in two languages may score low, so the owner's word wins over the score.
+  - **Someone else:** the field comes back with the name kept and selected, and the line "Two
+    people can't share a name. Add their surname, or something only they are called, such as Mark
+    from Berlin." Save stays disabled while the name is still one a known person has. Nothing is
+    saved until the name is unique.
+- The voice's score only decides whether Avanzel asks, never what is done: there is no join without
+  "Same person" below 0.45, and no refusal of a join the owner confirms.
+
+### Keeping samples
+
+A voice keeps at most `MAX_VECTORS` (5) samples and is matched by the closest one. Today the oldest
+goes first, so five English calls would push out the only Russian sample. Instead, when a sixth
+comes, the sample most like another one goes (the one of the closest pair that is older), so
+different languages, microphones and rooms stay. A join keeps the five most different samples of
+both voices the same way.
 
 ### Engine: `renamePerson(from, to, now)`
 
@@ -120,11 +157,15 @@ and auto-commit are on). It returns `{ commit, transcripts, page, links, note }`
      to do; today `slugify` drops non-Latin letters).
    - any other file name stays.
 
-   And only when the new name is non-empty and differs from the old, no file of the old name exists
-   elsewhere in the library (`people/marc.md` and `topics/marc.md`: `[[marc]]` can't be told apart),
-   no file of the new name exists anywhere (case-insensitively; Obsidian resolves `[[name]]` by file
-   name), and no note in an excluded folder links to the page (it can't be rewritten, so its link
-   would break). Otherwise the file keeps its name and only its title changes.
+   When a file of the new name exists anywhere in the library (case-insensitively; Obsidian resolves
+   `[[name]]` by file name), the new name takes the first free number (owner, 2026-12-07):
+   `mark-2.md`, `mark-3.md`; in Obsidian style `Mark Smith 2.md`.
+
+   The file keeps its name, and only its title changes, when the new name is empty or the same as
+   the old, when a file of the old name exists elsewhere in the library (`people/marc.md` and
+   `topics/marc.md`: `[[marc]]` can't be told apart, so no link could safely be rewritten), or when a
+   note in an excluded folder links to the page (it can't be rewritten, so its link would break). A
+   number helps in neither case.
 5. **Links.** When the file was renamed: in every visible `.md` outside `inbox/`, `raw/` and the
    excluded folders (`index.md` included), every wikilink and embed to the old file name becomes the
    new one: `[[marc]]`, `[[marc|…]]`, `[[marc#…]]`, `[[people/marc]]`, `![[marc]]`, matched
@@ -148,12 +189,13 @@ voice, and still leaves the note: the agent may find the name in text.
 
 ## Edge cases settled
 
-- New name equal to another known voice's name: the voices join, under the name as typed now (today
-  `nameVoice` keeps the existing voice's spelling; a rename takes the new one). The library steps
-  run as for any rename. If that person has a page of the new name already, the file isn't renamed
-  (step 4); the old page is retitled, and the note tells the agent both pages are one person: bring
-  what the old page says onto the other, citing as usual, and leave the old page with a line that
-  links to it. Avanzel merges no pages itself.
+- New name equal to another known voice's name, and the owner said (or the voices showed) it is the
+  same person: the voices join, under the name as typed now (today `nameVoice` keeps the existing
+  voice's spelling; a join takes the new one). The library steps run as for any rename. If that
+  person has a page of the new name already, the old page gets the next number (`mark-2.md`) and
+  the new title, and the note tells the agent both pages are one person: bring what the numbered
+  page says onto the other, citing as usual, and leave the numbered page with a line that links to
+  it. Avanzel merges no pages itself.
 - The note's filing: as for a call-speaker note, `afterCapture` files it as the file mode says. In
   evening mode that shows the capsule's "saved" card; a rename from Settings must not, so the note
   is kept for the review without a card (a quiet option on `afterCapture`, or the note written
@@ -178,5 +220,7 @@ voice, and still leaves the note: the agent may find the name in text.
   pure parts are tested as plain functions.
 - Tests: engine unit tests for each step; app tests for `CallVoices.rename`; one e2e that renames a
   voice with a person page, a meeting page linking it, an inbox and a raw transcript, and checks the
-  files and the note.
+  files and the note; one e2e per same-name answer (alike: joined silently; Same person; Someone
+  else, then a surname), in Library and in Settings; an engine test that a sixth sample pushes out the
+  most alike one, not the only one of another language.
 - Docs: `docs/user/voice.md` and `docs/user/mac-app.md`.
