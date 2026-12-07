@@ -234,3 +234,9 @@ voice, and still leaves the note: the agent may find the name in text.
   tonight), none (no library open: only the voice changed), or failed (the notes still say the old name). A join says
   "Marc and Mark are one person now."
 - In evening mode the agent's note waits for the review with no capsule card; otherwise it is filed at once, as a call-speaker note is.
+- Code review (2026-12-07): every new text is worked out first, then written all or none: a write that fails puts back the ones
+  before it and the file name, and the app gives the voice its old name back (unless it joined another) and says nothing changed.
+  Only a page on a people folder (`people/`, `shelf: people`, or a learned folder such as People, Contacts, Люди) is taken for the
+  person's: a note on Paris the city is never renamed for a person called Paris. Notes that are links to files elsewhere are left
+  as they are, and a link from one keeps the page's file name. Links in code stay; links in tables (`[[marc\|Marc]]`) follow.
+  Aliases are read as Obsidian writes them (unindented or quoted block items, one bare value); CRLF and a byte-order mark are kept.

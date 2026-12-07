@@ -64,7 +64,7 @@ export function yamlScalar(value: string, inFlow = false): string {
   );
 }
 
-function scalarValue(raw: string): string {
+export function scalarValue(raw: string): string {
   if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
     try {
       return JSON.parse(raw) as string;

@@ -48,7 +48,8 @@ voice, the ones that differ most, so samples from each language you speak with t
 **Renaming someone.** Settings → General → Calls lists the people Avanzel knows by voice, each with
 **Rename…**, for a misheard spelling or a fuller name. Everything that names them follows at once, in
 the open library, as one change you can undo with git: the voice, every call transcript, their
-person page's title (the old name stays as an alias), its file name, and every link to it. When the new
+person page's title (the old name stays as an alias), its file name, and every link to it. Only a page in a
+people folder counts as their person page. If something can't be changed, nothing is. When the new
 file name is taken, the page gets a number (`mark-2.md`). Then your agent writes the new name where the
 pages' text still has the old one, at once or at the evening review, as your notes are filed. A call in
 another library keeps the old name.

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as git from "../../src/core/git.ts";
@@ -36,6 +36,38 @@ describe("withLinksRenamed and linksTo", () => {
     );
     expect(linksTo(text, "MARC")).toBe(true);
     expect(linksTo("Only [[marcus]] here, and Marc in words.", "marc")).toBe(false);
+  });
+});
+
+describe("what real notes hold", () => {
+  it("leaves code alone, and follows a link in a table, where its pipe is written \\|", () => {
+    const text = "| who |\n| --- |\n| [[marc\\|Marc]] |\n\n`[[marc]]` and\n```\n[[marc]]\n```\nthen [[marc]].\n";
+    expect(withLinksRenamed(text, "marc", "mark", "Marc", "Mark")).toBe(
+      "| who |\n| --- |\n| [[mark\\|Mark]] |\n\n`[[marc]]` and\n```\n[[marc]]\n```\nthen [[mark]].\n",
+    );
+    expect(linksTo("`[[marc]]` only in code", "marc")).toBe(false);
+  });
+
+  it("reads aliases as Obsidian writes them: unindented or quoted block items, or one bare value", () => {
+    const unindented = "---\ntitle: Marc\naliases:\n- Marky\n- \"Marc S.\"\ntags: [a]\n---\n# Marc\n";
+    expect(withPageRenamed(unindented, "Marc", "Mark", "2026-12-07", "title")).toBe(
+      "---\ntitle: Mark\naliases: [Marky, Marc S., Marc]\ntags: [a]\n---\n# Mark\n",
+    );
+    const bare = "---\ntitle: Marc Johnson\naliases: \"Marc\"\n---\n";
+    expect(withPageRenamed(bare, "Marc", "Mark", "2026-12-07", "alias")).toBe("---\ntitle: Marc Johnson\naliases: [Marc, Mark]\n---\n");
+  });
+
+  it("keeps a page's Windows line ends and byte-order mark, and its frontmatter where it was", () => {
+    const page = "\uFEFF---\r\ntitle: Marc\r\ntags: [a]\r\n---\r\n# Marc\r\n";
+    expect(withPageRenamed(page, "Marc", "Mark", "2026-12-07", "title")).toBe(
+      "\uFEFF---\r\ntitle: Mark\r\ntags: [a]\r\naliases: [Marc]\r\n---\r\n# Mark\r\n",
+    );
+  });
+
+  it("writes a name with $ in it as it is", () => {
+    expect(withPageRenamed(PAGE, "Marc", "Ke$$y", "2026-12-07", "title")).toContain("\n# Ke$$y\n");
+    expect(withCallRenamed(CALL, "Marc", "A$'b")).toContain("speaker: A$'b\n");
+    expect(withCallRenamed(CALL, "Marc", "A$'b")).toContain("[00:03] A$'b: The budget is ready.");
   });
 });
 
@@ -214,6 +246,41 @@ describe("Librarian.renamePerson", () => {
     expect(read(at("Люди/Сергей.md"))).toBe("---\naliases: [Серёжа]\n---\n\nДруг из Берлина.\n");
     expect(read(at("Встречи/2026-11-30.md"))).toBe("С [[Сергей]] обсудили бюджет.\n");
     expect(JSON.parse(read(at(LEARNED_NOTES))).notes).toEqual(["Люди/Сергей.md"]);
+  });
+
+  it("never takes a note off a people folder for the person's page", async () => {
+    write(root, "travel/Paris.md", "Went in May. See [[Paris]].\n");
+    const done = await librarian.renamePerson("Paris", "Paris Hilton");
+    expect(done.page).toBeNull();
+    expect(read(at("travel/Paris.md"))).toBe("Went in May. See [[Paris]].\n");
+  });
+
+  it("leaves a note that is a link to elsewhere as it is, and keeps the file name when one links to the page", async () => {
+    knowsMarc();
+    const elsewhere = join(tmp(), "elsewhere.md");
+    writeFileSync(elsewhere, "See [[marc]].\n");
+    symlinkSync(elsewhere, at("topics/linked.md"));
+    const done = await librarian.renamePerson("Marc", "Mark");
+    expect(done.page).toBe("people/marc.md"); // its link can't follow
+    expect(read(elsewhere)).toBe("See [[marc]].\n");
+    expect(read(at("topics/linked.md"))).toBe("See [[marc]].\n");
+  });
+
+  it("puts everything back when a write fails halfway, so no link is left pointing at nothing", async () => {
+    knowsMarc();
+    write(root, "zz/locked.md", "Also [[marc]].\n");
+    const before = read(at("index.md"));
+    chmodSync(at("zz"), 0o555);
+    try {
+      await expect(librarian.renamePerson("Marc", "Mark")).rejects.toThrow();
+    } finally {
+      chmodSync(at("zz"), 0o755);
+    }
+    expect(existsSync(at("people/mark.md"))).toBe(false);
+    expect(read(at("people/marc.md"))).toContain("title: Marc\n");
+    expect(read(at("index.md"))).toBe(before);
+    expect(read(at("raw/2026/11/2026-11-30-091500-shall-we-start.md"))).toBe(CALL);
+    expect(read(at("zz/locked.md"))).toBe("Also [[marc]].\n");
   });
 
   it("refuses an empty name or the same one", async () => {

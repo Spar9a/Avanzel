@@ -2986,7 +2986,7 @@ export class Controller {
    * another voice has). In the open library, everything that names them follows at once (`Librarian.renamePerson`: the call transcripts,
    * their page, its file name and the links to it), and the note it leaves has the agent fix the old name left in text: filed now, or, when
    * notes wait for the evening review, left for it without a capsule card (the owner is in Settings, not recording). A library that can't
-   * be renamed in keeps the voice renamed all the same.
+   * be renamed in puts everything back, the voice's name too, and the window says so; one whose voice joined another's keeps the join.
    */
   async renameVoice(id: string, name: string, join: boolean): Promise<SettingsSnapshot> {
     this.voiceRenamed = null;
@@ -3006,6 +3006,12 @@ export class Controller {
         }
       } catch (error) {
         console.warn("rename person", error);
+        // The library put back everything it had changed (`renamePersonFiles`). A voice that only changed its name takes the old one
+        // back too, so nothing is half done and Rename can be tried again; two voices joined can't be parted, and say the notes weren't changed.
+        if (!joined) {
+          this.voices.rename(id, old);
+          throw new Error(`Avanzel couldn't rename ${old} in your library, so nothing changed. Try again.`);
+        }
         notes = "failed";
       }
       this.pagesVersion += 1;
