@@ -417,7 +417,7 @@ describe("eveningReview", () => {
     const review = await librarian.eveningReview();
     const digest = read(review.digestPath ?? "");
     expect(digest).toContain(`- [[${capture.id}]]: new [[idea-${capture.id}]].\n  - Fixed 3 links on [[idea-${capture.id}]].\n`);
-    expect(digest).toContain(`## Needs attention\n\n- [[idea-${capture.id}]]: links to nothing: [[Nobody]]\n`);
+    expect(digest).toContain(`## Needs attention\n\n- [[idea-${capture.id}]]: links to nothing: \`[[Nobody]]\`\n`);
   });
 
   it("notes the links it removed from Avanzel's own folders", async () => {

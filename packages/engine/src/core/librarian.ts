@@ -31,7 +31,7 @@ import {
 import { createInside, lstatOrNull, realFoldersTo, removeInside, replaceInside, writeInside } from "./inside.ts";
 import { parseDictionary } from "./dictionary.ts";
 import { CALL_SPEAKER_SOURCE } from "./call-speaker.ts";
-import { checkPages, emptyChecks, type PageChecks } from "./page-checks.ts";
+import { checkPages, emptyChecks, MAX_PAGE_TAGS, type PageChecks } from "./page-checks.ts";
 import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, topFolder, type PersonRenamedFiles } from "./rename-person.ts";
 import { voiceName } from "./voices.ts";
 import { findNotes, type FoundNote } from "./notes-find.ts";
@@ -1675,8 +1675,10 @@ function filingStep(root: string, before: Snapshot, step: ToolStep): FilingStep 
   return step.kind === "read" ? { kind: "read", path: rel } : { kind: "wrote", path: rel, created: !before.has(rel) };
 }
 
-/** How many tags a page keeps, in words, as the review says it. */
-const MAX_PAGE_TAGS_WORD = "four";
+/** A small count in words, as the review says it ("four tags"); larger ones as digits. */
+function inWords(count: number): string {
+  return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][count] ?? String(count);
+}
 
 function digest(outcomes: readonly FileOutcome[], now: Date): string {
   const filed = outcomes.filter((outcome) => outcome.ok);
@@ -1701,11 +1703,11 @@ function digest(outcomes: readonly FileOutcome[], now: Date): string {
       else lines.push(`- [[${captureId}]]: no page changed. The agent said: ${ellipsize(collapse(message), 300) || "(no reply)"}`);
       for (const { from, to, why } of checks.renamed) {
         const reason = why === "capture-id" ? "pages are named after their title" : `another shelf has a page called ${stem(from)}`;
-        lines.push(`  - Renamed ${wikilink(from)} to ${wikilink(to)} on ${topFolder(to)}: ${reason}.`);
+        lines.push(`  - Renamed \`${stem(from)}\` to ${wikilink(to)} on ${topFolder(to)}: ${reason}.`);
       }
-      for (const page of checks.unnamed) lines.push(`  - ${wikilink(page)} is named after a capture and has no title to be named after.`);
+      for (const page of checks.unnamed) lines.push(`  - ${wikilink(page)} keeps its name: it has no title to be named after.`);
       for (const { page, count } of checks.linksFixed) lines.push(`  - Fixed ${count} link${count === 1 ? "" : "s"} on ${wikilink(page)}.`);
-      for (const { page, tags } of checks.tagsDropped) lines.push(`  - ${wikilink(page)} keeps ${MAX_PAGE_TAGS_WORD} tags; dropped: ${tags.join(", ")}.`);
+      for (const { page, tags } of checks.tagsDropped) lines.push(`  - ${wikilink(page)} keeps ${inWords(MAX_PAGE_TAGS)} tags; dropped: ${tags.join(", ")}.`);
       if (restored) lines.push("  - The agent edited your capture; your original words were restored.");
       if (guarded.length) {
         const offLimits = "library rules, settings and tasks are off-limits to it, and so are links in Avanzel's own folders";
@@ -1721,7 +1723,8 @@ function digest(outcomes: readonly FileOutcome[], now: Date): string {
       lines.push(`- [[${captureId}]]: ${errorLine(error) || "the agent failed"} (${where})`);
     }
     for (const { page, targets } of unresolved) {
-      lines.push(`- ${wikilink(page)}: links to nothing: ${targets.map((target) => `[[${target}]]`).join(", ")}`);
+      // In code, so the review itself doesn't add a link to nothing.
+      lines.push(`- ${wikilink(page)}: links to nothing: ${targets.map((target) => `\`[[${target}]]\``).join(", ")}`);
     }
   }
   return `${lines.join("\n")}\n`;

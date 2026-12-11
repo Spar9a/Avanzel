@@ -55,8 +55,17 @@ describe("fixLinks", () => {
   });
 
   it("leaves a page with only good links exactly as it is", () => {
-    const text = "Cited ([[2026-10-20-140312]]) and [[knee-pain]].\r\n";
+    const text = "Cited ([[2026-10-20-140312]]) and [[knee-pain]], [[knee-pain^b1]].\r\n";
     expect(fixLinks(text, resolve)).toEqual({ text, fixed: 0, unresolved: [] });
+  });
+
+  it("escapes the pipe of a label it adds in a table row, and keeps a block reference", () => {
+    const text = "| Who | What |\n|---|---|\n| [[Mark Smith]] | [[Mark-Smith^b1|him]] |\n\nAnd [[Mark Smith^b2]].\n";
+    expect(fixLinks(text, resolve)).toEqual({
+      text: "| Who | What |\n|---|---|\n| [[mark-smith\\|Mark Smith]] | [[mark-smith^b1|him]] |\n\nAnd [[mark-smith^b2|Mark Smith]].\n",
+      fixed: 3,
+      unresolved: [],
+    });
   });
 });
 
@@ -90,8 +99,9 @@ describe("withDates", () => {
     );
   });
 
-  it("gives a page with no front matter one, and keeps CRLF and a byte-order mark", () => {
+  it("gives a page with no front matter one, fills an empty block, and keeps CRLF and a byte-order mark", () => {
     expect(withDates("# A\n\nwords\n", TODAY)).toBe("---\ncreated: 2026-12-11\nupdated: 2026-12-11\n---\n# A\n\nwords\n");
+    expect(withDates("---\n---\n# A\n", TODAY)).toBe("---\ncreated: 2026-12-11\nupdated: 2026-12-11\n---\n# A\n");
     expect(withDates("﻿---\r\ntitle: A\r\n---\r\n# A\r\n", TODAY)).toBe("﻿---\r\ntitle: A\r\ncreated: 2026-12-11\r\nupdated: 2026-12-11\r\n---\r\n# A\r\n");
   });
 });
@@ -160,11 +170,23 @@ describe("checkPages", () => {
     );
   });
 
-  it("renames a new page that shares its file name with a page on another shelf, numbering it when the slug is taken too", () => {
-    write(root, "topics/mark-smith.md", "---\ntitle: Mark Smith\nshelf: topics\n---\n# Mark Smith\n");
-    const checked = checkPages(root, { created: ["topics/mark-smith.md"], modified: [], today: TODAY });
+  it("renames a new page that shares its file name with a page on another shelf, and only links that give its folder follow", () => {
+    write(root, "topics/mark-smith.md", "---\ntitle: Mark Smith\nshelf: topics\n---\n# Mark Smith\n\nThe person is [[mark-smith]]; this note is [[topics/mark-smith]].\n");
+    writeFileSync(join(root, "index.md"), "# Index\n- [[mark-smith]] — Mark Smith (person)\n- [[topics/mark-smith]] — Mark Smith (topic)\n");
+    const checked = checkPages(root, { created: ["topics/mark-smith.md"], modified: ["index.md"], today: TODAY });
     expect(checked.checks.renamed).toEqual([{ from: "topics/mark-smith.md", to: "topics/mark-smith-2.md", why: "duplicate" }]);
-    expect(read(root, "topics/mark-smith-2.md")).toContain("title: Mark Smith");
+    expect(read(root, "topics/mark-smith-2.md")).toContain("The person is [[mark-smith]]; this note is [[topics/mark-smith-2]].\n");
+    expect(read(root, "index.md")).toBe("# Index\n- [[mark-smith]] — Mark Smith (person)\n- [[topics/mark-smith-2]] — Mark Smith (topic)\n");
+  });
+
+  it("reads a link with folders as the end of the file's path, and takes the whole log as this run's when it is shorter than it was", () => {
+    write(root, "raw/attachments/shot.png", "png");
+    write(root, "ideas/2026-10-20-140312-i-want.md", "---\ntitle: Shot\n---\n# Shot\n\n![[attachments/shot.png]] and ![[raw/attachments/shot.png]], [[people/mark-smith]].\n");
+    writeFileSync(join(root, "log.md"), "- 2026-12-11 10:00 | file | [[2026-10-20-140312-i-want]] → [[2026-10-20-140312-i-want]]\n");
+    const checked = checkPages(root, { created: ["ideas/2026-10-20-140312-i-want.md"], modified: ["log.md"], today: TODAY, logBefore: 10_000 });
+    expect(checked.checks.linksFixed).toEqual([]);
+    expect(checked.checks.unresolved).toEqual([]);
+    expect(read(root, "log.md")).toBe("- 2026-12-11 10:00 | file | [[2026-10-20-140312-i-want]] → [[shot]]\n");
   });
 
   it("reports a capture-id page with no title, and leaves alone the owner's notes, special folders and a page that is a link", () => {

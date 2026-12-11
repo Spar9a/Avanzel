@@ -7,7 +7,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { visibleFiles } from "./changes.ts";
-import { flowItems, frontmatterFields, splitFrontmatter, yamlScalar } from "./frontmatter.ts";
+import { lstatOrNull } from "./inside.ts";
+import { frontmatterFields, splitFrontmatter, yamlScalar } from "./frontmatter.ts";
 import { logBullets } from "./pages.ts";
 import {
   aliasesIn,
@@ -23,7 +24,6 @@ import {
   topFolder,
   transliterate,
   WIKILINK,
-  withLinksRenamed,
 } from "./rename-person.ts";
 import { SPECIAL_DIRS } from "./shelves.ts";
 import { slugify } from "./vault.ts";
@@ -97,20 +97,34 @@ export function fixLinks(text: string, resolve: (target: string) => Resolution):
   let fixed = 0;
   const unresolved: string[] = [];
   const out = outsideCode(text, (part) =>
-    part.replace(WIKILINK, (link, open: string, target: string, heading = "", shown = "") => {
-      const found = resolve(target);
-      if (found === "ok") return link;
-      if (found === "ambiguous" || found === "none") {
-        if (!unresolved.includes(target)) unresolved.push(target);
-        return link;
-      }
-      fixed += 1;
-      const name = target.slice(target.lastIndexOf("/") + 1).replace(/\.md$/i, "");
-      const label = shown || (key(name) === key(found.stem) ? "" : `|${name}`);
-      return `${open}${found.stem}${heading}${label}]]`;
-    }),
+    part
+      .split("\n")
+      .map((line) => {
+        // In a table row a pipe is a cell's end, so a label added there is written `\|`, as Obsidian does.
+        const pipe = /^\s*\|/.test(line) ? "\\|" : "|";
+        return line.replace(WIKILINK, (link, open: string, target: string, heading = "", shown = "") => {
+          const [written, block = ""] = splitBlock(target);
+          const found = resolve(written);
+          if (found === "ok") return link;
+          if (found === "ambiguous" || found === "none") {
+            if (!unresolved.includes(target)) unresolved.push(target);
+            return link;
+          }
+          fixed += 1;
+          const name = written.slice(written.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+          const label = shown || (key(name) === key(found.stem) ? "" : `${pipe}${name}`);
+          return `${open}${found.stem}${block}${heading}${label}]]`;
+        });
+      })
+      .join("\n"),
   );
   return { text: out, fixed, unresolved };
+}
+
+/** A target and its block reference (`mark^abc` → `mark`, `^abc`): the reference names a block, not a file. */
+function splitBlock(target: string): [string, string] {
+  const at = target.indexOf("^");
+  return at === -1 ? [target, ""] : [target.slice(0, at), target.slice(at)];
 }
 
 /**
@@ -125,7 +139,7 @@ export function trimTags(text: string, used: (tag: string) => boolean, max = MAX
   const at = fieldLines(lines, "tags");
   if (at === null) return { text, dropped: [] };
   const [start, end] = at;
-  const tags = end === start + 1 ? listItems(lines[start]!.replace(/^tags:\s*/, "")) : lines.slice(start + 1, end).map((line) => scalarItem(line));
+  const tags = listField(lines, start, end);
   const unique = tags.filter((tag, index) => tag !== "" && tags.indexOf(tag) === index);
   if (unique.length <= max) return { text, dropped: [] };
   const kept = [...unique.filter((tag) => used(tag)), ...unique.filter((tag) => !used(tag))].slice(0, max);
@@ -135,9 +149,19 @@ export function trimTags(text: string, used: (tag: string) => boolean, max = MAX
   return { text: plain.back(`---\n${lines.join("\n")}\n---\n${body}`), dropped };
 }
 
-/** A block list's item (`  - "a b"`) as the tag it names. */
-function scalarItem(line: string): string {
-  return listItems(line.replace(/^\s*-\s*/, "")).join("");
+/** The items of a list field at lines [start, end): a flow list or bare value on the key's line, or a block list's items under it. */
+function listField(lines: readonly string[], start: number, end: number): string[] {
+  if (end === start + 1) return listItems(lines[start]!.replace(/^[\w-]+:\s*/, ""));
+  return lines
+    .slice(start + 1, end)
+    .map((line) => listItems(line.replace(/^\s*-\s*/, "")).join(""))
+    .filter(Boolean);
+}
+
+/** The items of the list field `field` in a front matter's lines, however it is written. */
+function listOf(lines: readonly string[], field: string): string[] {
+  const at = fieldLines(lines, field);
+  return at === null ? [] : listField(lines, at[0], at[1]);
 }
 
 /**
@@ -148,8 +172,9 @@ export function withDates(text: string, today: string): string {
   const plain = plainText(text);
   const [frontmatter, body] = splitFrontmatter(plain.text);
   const created = earliestLogDate(plain.text) ?? today;
-  if (frontmatter === "") return plain.back(`---\ncreated: ${created}\nupdated: ${today}\n---\n${plain.text}`);
-  const lines = frontmatter.split("\n");
+  const empty = plain.text.startsWith("---\n---\n"); // a block with nothing in it
+  if (frontmatter === "" && !empty) return plain.back(`---\ncreated: ${created}\nupdated: ${today}\n---\n${plain.text}`);
+  const lines = empty ? [] : frontmatter.split("\n");
   const updatedAt = fieldLines(lines, "updated");
   if (updatedAt) lines.splice(updatedAt[0], updatedAt[1] - updatedAt[0], `updated: ${today}`);
   else lines.push(`updated: ${today}`);
@@ -173,8 +198,6 @@ class Index {
   readonly #stems = new Map<string, string[]>();
   /** NFC lowercase file name (with extension) → files with it. */
   readonly #names = new Map<string, string[]>();
-  /** NFC lowercase folder path → as written. */
-  readonly #folders = new Set<string>();
   #titles: Map<string, string[]> | null = null;
   #aliases: Map<string, string[]> | null = null;
   #tags: Map<string, Set<string>> | null = null;
@@ -188,8 +211,6 @@ class Index {
     const nfc = rel.normalize("NFC");
     push(this.#names, key(nfc.slice(nfc.lastIndexOf("/") + 1)), rel);
     if (isMarkdown(rel)) push(this.#stems, key(stemOf(nfc)), rel);
-    const parts = nfc.split("/");
-    for (let depth = 1; depth < parts.length; depth++) this.#folders.add(key(parts.slice(0, depth).join("/")));
   }
 
   remove(rel: string): void {
@@ -208,10 +229,6 @@ class Index {
     return this.withStem(stem).length > 0;
   }
 
-  hasFolder(folder: string): boolean {
-    return this.#folders.has(key(folder.replace(/\/+$/, "")));
-  }
-
   /** The files named `name` (extension included) in any case. */
   named(name: string): string[] {
     return this.#names.get(key(name)) ?? [];
@@ -223,9 +240,10 @@ class Index {
     const folder = slash === -1 ? "" : target.slice(0, slash);
     const name = target.slice(slash + 1);
     const stem = name.replace(/\.md$/i, "");
-    // Written as the file is named (one Unicode form, same case), in its folder when the link gives one: left as it is.
+    // Written as the file is named (one Unicode form, same case), and when the link gives folders, as the file's path ends
+    // (`[[attachments/x.png]]` for raw/attachments/x.png): left as it is.
     const nfc = (text: string) => text.normalize("NFC");
-    const inFolder = (rel: string) => folder === "" || nfc(topPath(rel)) === nfc(folder);
+    const inFolder = (rel: string) => folder === "" || `/${nfc(topPath(rel))}`.endsWith(`/${nfc(folder)}`);
     const exactName = (rel: string) => nfc(rel.slice(rel.lastIndexOf("/") + 1)) === nfc(name) && inFolder(rel);
     const exactStem = (rel: string) => nfc(stemOf(rel)) === nfc(stem) && inFolder(rel);
     if (this.named(name).some(exactName) || this.withStem(stem).some(exactStem)) return "ok";
@@ -270,7 +288,7 @@ class Index {
     this.#tags = new Map();
     for (const rels of this.#stems.values()) {
       for (const rel of rels) {
-        if (!isShelfPage(rel)) continue;
+        if (!isShelfPage(rel) || !plainFile(this.#root, rel)) continue;
         let text: string;
         try {
           text = readFileSync(join(this.#root, rel), "utf8");
@@ -278,11 +296,11 @@ class Index {
           continue;
         }
         const [frontmatter] = splitFrontmatter(plainText(text).text);
-        const fields = frontmatterFields(frontmatter);
-        const title = fields.get("title");
+        const lines = frontmatter.split("\n");
+        const title = frontmatterFields(frontmatter).get("title");
         if (title) push(this.#titles, key(title), rel);
-        for (const alias of aliasesIn(frontmatter.split("\n"))) push(this.#aliases, key(alias), rel);
-        for (const tag of new Set(flowItems(fields.get("tags") ?? ""))) {
+        for (const alias of aliasesIn(lines)) push(this.#aliases, key(alias), rel);
+        for (const tag of new Set(listOf(lines, "tags"))) {
           const pages = this.#tags.get(tag) ?? new Set<string>();
           pages.add(rel);
           this.#tags.set(tag, pages);
@@ -314,11 +332,22 @@ const CITATION = /\(\[\[[^[\]\n]*\]\]\)/g;
 /**
  * `text` with its links to the page `oldStem` pointing at `newStem`, leaving what cites a capture of the same name (a page named after
  * its capture shares the name): the front matter (`sources:`), citations in parentheses, and in `log.md` (`log`) what comes before a
- * line's arrow.
+ * line's arrow. With `folder`, only a link that gives the page's folder follows (`[[topics/mark-smith]]`): a bare name means another
+ * page too.
  */
-export function withPageLinksRenamed(text: string, oldStem: string, newStem: string, log = false): string {
-  const rename = (part: string) => withLinksRenamed(part, oldStem, newStem, oldStem, oldStem);
-  if (log) {
+export function withPageLinksRenamed(text: string, oldStem: string, newStem: string, options: { log?: boolean; folder?: string | null } = {}): string {
+  const rename = (part: string) =>
+    outsideCode(part, (outside) =>
+      outside.replace(WIKILINK, (link, open: string, target: string, heading = "", shown = "") => {
+        const slash = target.lastIndexOf("/");
+        const dir = target.slice(0, slash + 1);
+        const [name, block] = splitBlock(target.slice(slash + 1).replace(/\.md$/i, ""));
+        if (key(name) !== key(oldStem)) return link;
+        if (options.folder != null && key(dir) !== key(`${options.folder}/`)) return link;
+        return `${open}${dir}${newStem}${block}${heading}${shown}]]`;
+      }),
+    );
+  if (options.log) {
     return text
       .split("\n")
       .map((line) => {
@@ -373,25 +402,30 @@ export function checkPages(root: string, options: CheckOptions): Checked {
       }
       const stem = freeStem(slug, (candidate) => index.taken(candidate), false);
       const to = `${topPath(rel)}/${stem}.md`;
-      if (plainFile(root, to) || !plainFile(root, rel)) continue;
+      if (lstatOrNull(join(root, to)) !== null || !plainFile(root, rel)) continue;
       journal.move(rel, to);
       index.remove(rel);
       index.add(to);
       now.set(rel, to);
       checks.renamed.push({ from: rel, to, why });
+      // A page named after a capture is the only thing its links can mean; a duplicate's bare name means the other page
+      // too, so only links that give its folder follow (`[[topics/mark-smith]]`): the rest keep pointing at the page that
+      // had the name first, as Obsidian reads them.
       const oldStem = stemOf(rel);
+      const only = { folder: why === "duplicate" ? topPath(rel) : null };
       const followers = [...new Set([...now.values()].filter((page) => isShelfPage(page) && !skip.has(page.normalize("NFC"))))].filter((page) => plainFile(root, page));
       if (plainFile(root, "index.md")) followers.push("index.md");
       for (const page of followers) {
         const before = read(page);
-        const after = withPageLinksRenamed(before, oldStem, stem);
+        const after = withPageLinksRenamed(before, oldStem, stem, only);
         if (after !== before) journal.write(page, before, after);
       }
       if (plainFile(root, "log.md")) {
         const log = readFileSync(join(root, "log.md"));
-        const since = Math.min(options.logBefore ?? 0, log.length);
+        // A log shorter than when the run began was rewritten (as `logMentions` reads it): all of it is this run's.
+        const since = (options.logBefore ?? 0) <= log.length ? (options.logBefore ?? 0) : 0;
         const tail = log.subarray(since).toString("utf8");
-        const renamed = withPageLinksRenamed(tail, oldStem, stem, true);
+        const renamed = withPageLinksRenamed(tail, oldStem, stem, { ...only, log: true });
         if (renamed !== tail) journal.write("log.md", log.toString("utf8"), log.subarray(0, since).toString("utf8") + renamed);
       }
     }
