@@ -67,6 +67,7 @@ import {
   nameCallSpeaker,
   voiceName,
   readVocabulary,
+  reviewAsks,
   writeWav,
   type AgentCheck,
   type Capture,
@@ -146,6 +147,7 @@ import type {
   StudyState,
   TaskInfo,
   LibraryInfo,
+  PanelAsks,
 } from "../shared/ipc.ts";
 import { CALL_CONSENT_DIALOG, CALL_CONSENT_VERSION, CALL_KEPT_LINE, CallNotes, consentIsCurrent, MAX_CALL_MS, MIC_LOST_LINE, type CallHost } from "./call-notes.ts";
 import { CallVoices, type Embedder } from "./call-voices.ts";
@@ -5867,6 +5869,8 @@ export class Controller {
     // A page deleted in Library: it goes to the Trash (where it can be put back), and the lines of index.md that link to it go too.
     if (action.startsWith("delete-page:")) return void this.deletePage(action.slice(12));
     // Library's question about a pending shelf: Make shelf, Edit first (Settings → General's shelf form, filled in) and No. The panel stays.
+    // Library's For you: Link or Not these on a suggested pair, Confirm or Reject on a proposed decision. The panel stays.
+    if (action.startsWith("link-pages:") || action.startsWith("not-these:") || action.startsWith("decide:")) return void this.answerAsk(action);
     if (action.startsWith("shelf-make:")) return void this.makePendingShelf(action.slice(11));
     if (action.startsWith("shelf-edit:")) return this.editPendingShelf(action.slice(11));
     if (action.startsWith("shelf-decline:")) return void this.declineShelf(action.slice(14));
@@ -6440,6 +6444,39 @@ export class Controller {
     } catch {
       return [];
     }
+  }
+
+  /** What the library asks the owner, for Library's For you (`Librarian.asks`). */
+  panelForYou(): PanelAsks {
+    const vault = this.vault;
+    if (!vault) return { links: [], decisions: [] };
+    try {
+      return reviewAsks(vault.root, localDate(new Date()));
+    } catch (error) {
+      console.warn("panel for you", error);
+      return { links: [], decisions: [] };
+    }
+  }
+
+  /** Library's For you: a suggested link taken (`yes`) or turned down (`no`), or a decision confirmed or turned down; one commit each. */
+  async answerAsk(action: string): Promise<void> {
+    const vault = this.vault;
+    if (!vault) return;
+    try {
+      if (action.startsWith("link-pages:") || action.startsWith("not-these:")) {
+        const yes = action.startsWith("link-pages:");
+        const [a = "", b = ""] = action.slice(yes ? 11 : 10).split("\n");
+        if (!a || !b) return;
+        await this.enqueue(async () => (await this.librarianFor(vault)).answerLink(a, b, yes ? "yes" : "no"));
+      } else if (action.startsWith("decide:")) {
+        const [rel = "", status = ""] = action.slice(7).split("\n");
+        if (!rel || (status !== "decided" && status !== "rejected")) return;
+        await this.enqueue(async () => (await this.librarianFor(vault)).decide(rel, status));
+      }
+    } catch (error) {
+      console.warn("for you", error);
+    }
+    this.shelvesChanged(); // the pages and the asks are read again
   }
 
   /** The library's pages, for the panel's Library. */

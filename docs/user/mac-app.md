@@ -15,7 +15,9 @@ panel. A **weekly review** looks over the whole library. Scheduled reviews are M
 read is listed there with what is wrong with it). Running the evening or the weekly review
 yourself, from the menu bar panel or with Settings' **Run now**, asks first, since it runs your agent
 on your plan and may count toward your usage limit; while the evening review runs, the menu shows
-how far it is ("Filing 2 of 5"). A review that comes due on its schedule doesn't ask.
+how far it is ("Filing 2 of 5"). A review that comes due on its schedule doesn't ask. The review's
+summary says what changed per thought and what Avanzel put right on the pages, and ends with "For you":
+pages to link and decisions to confirm, which you answer in the panel's Library.
 
 ## Notes on a call
 

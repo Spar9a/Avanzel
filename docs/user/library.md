@@ -181,3 +181,13 @@ next filing.
 
 A decision is a page with `kind: decision`. Its `status` is `proposed` until you confirm it (`decided`)
 or turn it down (`rejected`); `project_context` returns the decided ones as in force.
+
+## For you
+
+After filings, the panel's Library asks you two kinds of question at its top, and the evening review lists
+them under "For you". Pages that belong together and aren't linked: the five strongest pairs among the
+pages changed in the last two weeks, each with why (they came from the same thought, one names the other,
+the same project, the same repository, three shared tags or more). Link writes the second page under the
+first one's Related; Not these is kept in `.avanzel/answers.json`, so the pair is never asked about again.
+Decisions an agent saved as proposed: Confirm sets `status: decided` and dates it; Reject sets `rejected`.
+Each answer is one commit, which Undo takes back.

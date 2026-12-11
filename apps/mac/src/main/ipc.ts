@@ -56,6 +56,7 @@ export function registerIpc(controller: Controller): void {
   handle("panel:get", () => controller.panelSnapshot());
   handle("panel:opening", (e) => controller.takePanelOpening(e.sender));
   handle("panel:pages", (e) => (controller.isPanelPage(e.sender) ? controller.panelPages() : []));
+  handle("panel:for-you", (e) => (controller.isPanelPage(e.sender) ? controller.panelForYou() : { links: [], decisions: [] }));
   on("panel:act", (e, action: unknown) => {
     if (controller.isPanelPage(e.sender)) controller.panelAction(action);
   });

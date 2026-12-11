@@ -98,6 +98,38 @@ export function shelfQuestion(name: string): string {
   return `Make a shelf called ${name}?`;
 }
 
+/**
+ * Library's For you: a pair of pages that belong together and aren't linked (the Notice's title), why (its body, from the engine's reasons:
+ * "same capture", "one names the other", "same project", "same repo", "shared tags"), and the two answers; a decision an agent saved as
+ * proposed, with since when, and its two answers.
+ */
+export function linkQuestion(a: string, b: string): string {
+  return `Link ${a} and ${b}?`;
+}
+export function linkReasonsLine(reasons: readonly string[]): string {
+  const said: Record<string, string> = {
+    "same capture": "they came from the same thought",
+    "one names the other": "one names the other",
+    "same project": "they are in the same project",
+    "same repo": "they name the same repository",
+    "shared tags": "they share three tags or more",
+  };
+  const parts = reasons.map((reason) => said[reason] ?? reason);
+  const sentence = parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}. Link adds the second page under the first one's Related; Not these asks no more about them.`;
+}
+export const LINK_PAGES = "Link";
+export const NOT_THESE = "Not these";
+export function decisionQuestion(title: string): string {
+  return `Confirm the decision “${title}”?`;
+}
+export function decisionLine(summary: string, since: string | null): string {
+  const waiting = since ? `Proposed since ${since}.` : "Proposed by an agent.";
+  return `${summary ? `${summary} ` : ""}${waiting} Confirm makes it a decision agents can rely on; Reject turns it down.`;
+}
+export const CONFIRM_DECISION = "Confirm";
+export const REJECT_DECISION = "Reject";
+
 /** What Make shelf does, after the definition in Library's question: the suggestion's `pages` move onto the shelf, and Undo takes them back. */
 export function shelfMakesLine(pages: number): string {
   return pages === 1

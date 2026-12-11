@@ -1693,6 +1693,11 @@ export interface AvanzelBridge {
     onChanged(callback: (snapshot: PanelSnapshot) => void): () => void;
     /** The library's pages, newest change first (PANEL_PAGES at most). Empty without a library. */
     pages(): Promise<PanelPage[]>;
+    /**
+     * What the library asks the owner (Library's For you): the strongest unlinked pairs with why, and the decisions agents saved as
+     * proposed; answered with `act("link-pages:<a>\n<b>")`, `"not-these:<a>\n<b>"`, `"decide:<path>\n<decided|rejected>"`. Empty without a library.
+     */
+    forYou(): Promise<PanelAsks>;
     /** Something the menu could do (`PanelAction`): the panel hides first when it starts something elsewhere. */
     act(action: string): void;
     /** The panel came up: on `tab` when something asked for one (Settings from an error card), else where it was. */
@@ -1770,6 +1775,12 @@ export interface PanelPage {
   attachmentNames: { name: string; path: string }[];
 }
 
+/** What Library asks the owner after filings: the engine's `ReviewAsks`. */
+export interface PanelAsks {
+  links: { a: { path: string; title: string }; b: { path: string; title: string }; reasons: string[]; score: number }[];
+  decisions: { path: string; title: string; summary: string; project: string | null; since: string | null }[];
+}
+
 /** A scheduled review as the panel shows it, with how its last run ended. */
 export interface PanelReview {
   id: string;
@@ -1805,7 +1816,7 @@ export interface PanelSnapshot {
   cutShortCalls: number;
   /** The history of dictations holds one, which Forget the last dictation forgets. */
   forgettableDictation: boolean;
-  /** The pages' list changed since this number was last seen: read `pages()` again. */
+  /** The pages' list changed since this number was last seen: read `pages()` and `forYou()` again. */
   pagesVersion: number;
   shortcuts: Shortcuts;
   unregisteredShortcuts: (keyof Shortcuts)[];

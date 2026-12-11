@@ -17,13 +17,13 @@ import { ListeningControls } from "../common/listening-controls.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { prettyAccelerator } from "../../main/shortcuts.ts";
-import { isSettingsPane, PANEL_TABS, type AskResult, type AvanzelBridge, type ChatTurn, type PanelFiling, type PanelPage, type PanelReview, type PanelSnapshot, type PanelTab, type SettingsPane, type SettingsSnapshot, type LibraryShelfAsk, type Shortcuts, type VoiceAsk } from "../../shared/ipc.ts";
+import { isSettingsPane, PANEL_TABS, type AskResult, type AvanzelBridge, type ChatTurn, type PanelAsks, type PanelFiling, type PanelPage, type PanelReview, type PanelSnapshot, type PanelTab, type SettingsPane, type SettingsSnapshot, type LibraryShelfAsk, type Shortcuts, type VoiceAsk } from "../../shared/ipc.ts";
 import { nameTakenLine, SAME_PERSON, sameNameCheck, sameNameQuestion, SOMEONE_ELSE, voiceAskBody, voiceQuestion } from "../../shared/voices.ts";
 import { AGENT_SHELF_ASK, agentShelfTitle, EDIT_FIRST, MAKE_SHELF, SAY_NO } from "../capsule/copy.ts";
 import { anyShelfOf } from "../common/shelf.ts";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { LEARN_LIBRARY, STUDY_FAILED_SAFE, STUDY_OFFER_BODY, STUDY_OFFER_LATER, STUDY_OFFER_TITLE, STUDY_READY_TITLE, STUDY_STOP, studyRunningLine, UPDATE_NOT_NOW, updateReadyState } from "../settings/copy.ts";
-import { CHAT_CLEARED, CHAT_EMPTY, CHAT_FIELD, CHAT_FIRST, CHAT_FOLLOW_UP, CONTINUE_IN_CHAT, NEW_CHAT, inboxLine, notesLabel, pageDay,reviewOutcome, reviewState, REVIEW_STUDY, shelfMakesLine, shelfQuestion, SORTS, sortLabel, sortPages, STUDY_OPEN_SETTINGS, FORGET_VOICE, SAVE_VOICE_NAME, VOICE_NAME_FIELD, type PageFilter, type PageSort } from "./copy.ts";
+import { CHAT_CLEARED, CHAT_EMPTY, CHAT_FIELD, CHAT_FIRST, CHAT_FOLLOW_UP, CONFIRM_DECISION, CONTINUE_IN_CHAT, decisionLine, decisionQuestion, LINK_PAGES, linkQuestion, linkReasonsLine, NEW_CHAT, NOT_THESE, inboxLine, notesLabel, pageDay, REJECT_DECISION, reviewOutcome, reviewState, REVIEW_STUDY, shelfMakesLine, shelfQuestion, SORTS, sortLabel, sortPages, STUDY_OPEN_SETTINGS, FORGET_VOICE, SAVE_VOICE_NAME, VOICE_NAME_FIELD, type PageFilter, type PageSort } from "./copy.ts";
 import { shelfBusy, type ShelfPress } from "./shelf-busy.ts";
 import "./styles.css";
 
@@ -916,6 +916,65 @@ function ShelfQuestion({ ask, snap }: { ask: LibraryShelfAsk; snap: PanelSnapsho
   );
 }
 
+const NO_ASKS: PanelAsks = { links: [], decisions: [] };
+
+/**
+ * Library's For you, at the top of Library after the shelf questions: the strongest pairs of pages that belong together and aren't linked,
+ * each with why, answered with Link or Not these; and the decisions an agent saved as proposed, answered with Confirm or Reject. A press
+ * makes its question's buttons busy until main's next list of asks comes (the answer is one commit); the question then goes.
+ */
+function ForYou({ asks }: { asks: PanelAsks }) {
+  const [pressed, setPressed] = useState<string | null>(null);
+  useEffect(() => setPressed(null), [asks]);
+  const press = (key: string, action: string) => {
+    setPressed(key);
+    act(action);
+  };
+  return (
+    <>
+      {asks.links.map(({ a, b, reasons }) => {
+        const key = `${a.path}|${b.path}`;
+        return (
+          <Notice
+            key={key}
+            title={linkQuestion(a.title, b.title)}
+            actions={
+              <Actions align="start">
+                <Button size="small" variant="quiet" busy={pressed === `no ${key}`} disabled={pressed !== null && pressed !== `no ${key}`} onClick={() => press(`no ${key}`, `not-these:${a.path}\n${b.path}`)}>
+                  {NOT_THESE}
+                </Button>
+                <Button size="small" variant="primary" busy={pressed === `yes ${key}`} disabled={pressed !== null && pressed !== `yes ${key}`} onClick={() => press(`yes ${key}`, `link-pages:${a.path}\n${b.path}`)}>
+                  {LINK_PAGES}
+                </Button>
+              </Actions>
+            }
+          >
+            {linkReasonsLine(reasons)}
+          </Notice>
+        );
+      })}
+      {asks.decisions.map(({ path, title, summary, since }) => (
+        <Notice
+          key={path}
+          title={decisionQuestion(title)}
+          actions={
+            <Actions align="start">
+              <Button size="small" variant="quiet" busy={pressed === `reject ${path}`} disabled={pressed !== null && pressed !== `reject ${path}`} onClick={() => press(`reject ${path}`, `decide:${path}\nrejected`)}>
+                {REJECT_DECISION}
+              </Button>
+              <Button size="small" variant="primary" busy={pressed === `confirm ${path}`} disabled={pressed !== null && pressed !== `confirm ${path}`} onClick={() => press(`confirm ${path}`, `decide:${path}\ndecided`)}>
+                {CONFIRM_DECISION}
+              </Button>
+            </Actions>
+          }
+        >
+          {decisionLine(summary, since)}
+        </Notice>
+      ))}
+    </>
+  );
+}
+
 /**
  * Library's question about a voice heard on a one-to-one call that no one has named ("Remember voices"): who the person was, with the
  * first words they said and the name the voice sounded a little like (only said: the field starts empty, so that a guess is never one press
@@ -1303,6 +1362,7 @@ function Chat({ chat, own, focus, elsewhere, pages }: { chat: PanelChat; own: Ow
 function Library({
   snap,
   pages,
+  asks,
   own,
   focusAsk,
   onContinue,
@@ -1311,6 +1371,8 @@ function Library({
 }: {
   snap: PanelSnapshot;
   pages: PanelPage[];
+  /** What the library asks the owner (For you). */
+  asks: PanelAsks;
   own: OwnShelves;
   focusAsk: number;
   /** Continue in chat: the answer goes on in Chat. */
@@ -1429,6 +1491,7 @@ function Library({
       <Stack gap={16}>
         <StudyCard snap={snap} />
         {snap.shelfSuggestions.map((ask) => <ShelfQuestion key={ask.folder} ask={ask} snap={snap} />)}
+        <ForYou asks={asks} />
         {/* One voice at a time, the most recent: the next comes once it is answered, and Settings says how many wait. */}
         {snap.voiceAsks.slice(0, 1).map((ask) => <VoiceQuestion key={ask.id} ask={ask} snap={snap} />)}
         {snap.reviews.length > 0 && (
@@ -1627,7 +1690,12 @@ function App() {
   const [libraryAsking, setLibraryAsking] = useState(false);
   // The pane Settings opens on when something asked for one before its tab showed.
   const [pane, setPane] = useState<SettingsPane | undefined>(undefined);
-  const readPages = useCallback(() => void api.pages().then(setPages), []);
+  // What Library asks (For you), read with the pages: both change as the library does.
+  const [asks, setAsks] = useState<PanelAsks>(NO_ASKS);
+  const readPages = useCallback(() => {
+    void api.pages().then(setPages);
+    void api.forYou().then(setAsks);
+  }, []);
   // The library's own shelves, for Library's tags and filter: Settings' snapshot has them, and comes again as they change.
   const [own, setOwn] = useState<OwnShelves>([]);
   useEffect(() => {
@@ -1700,6 +1768,7 @@ function App() {
                 <Library
                   snap={snap}
                   pages={pages}
+                  asks={asks}
                   own={own}
                   focusAsk={focusAsk}
                   onContinue={continueInChat}

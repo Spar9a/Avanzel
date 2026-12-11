@@ -164,6 +164,7 @@ const bridge: AvanzelBridge = {
     get: () => ipcRenderer.invoke("panel:get"),
     onChanged: (callback) => listen<PanelSnapshot>("panel:changed", callback),
     pages: () => ipcRenderer.invoke("panel:pages"),
+    forYou: () => ipcRenderer.invoke("panel:for-you"),
     act: (action) => ipcRenderer.send("panel:act", action),
     onShown: (callback) => listen<PanelTab | null>("panel:shown", callback),
     opening: () => ipcRenderer.invoke("panel:opening"),

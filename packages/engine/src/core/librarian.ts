@@ -30,10 +30,11 @@ import {
 } from "./harness.ts";
 import { createInside, lstatOrNull, realFoldersTo, removeInside, replaceInside, writeInside } from "./inside.ts";
 import { parseDictionary } from "./dictionary.ts";
-import { markdownFiles } from "./pages.ts";
+import { markdownFiles, pageMeta } from "./pages.ts";
 import { CALL_SPEAKER_SOURCE } from "./call-speaker.ts";
 import { checkPages, emptyChecks, MAX_PAGE_TAGS, withDates, withTags, type PageChecks } from "./page-checks.ts";
 import { ProjectIndex, refreshProjectPages } from "./projects.ts";
+import { reasonsLine, recordLinkAnswer, reviewAsks, withDecision, withRelatedLink, type ReviewAsks } from "./asks.ts";
 import { decline, PROMOTE_AT, promote, readVocabulary, startingVocabulary, VOCABULARY_FILE, writeVocabulary, type Vocabulary } from "./vocabulary.ts";
 import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, stemOf, topFolder, type PersonRenamedFiles } from "./rename-person.ts";
 import { voiceName } from "./voices.ts";
@@ -460,7 +461,8 @@ export class Librarian {
       await this.#commitOwnerChanges(`evening review ${localDate(now)}`);
       const commits = outcomes.flatMap((outcome) => (outcome.commit ? [outcome.commit] : []));
       const digestPath = this.#newReportPath(`${localDate(now)}-evening`);
-      if (!createInside(this.vault.root, this.vault.relativePath(digestPath), digest(outcomes, now))) {
+      const asks = safeAsks(this.vault.root, localDate(now));
+      if (!createInside(this.vault.root, this.vault.relativePath(digestPath), digest(outcomes, now, asks))) {
         return { outcomes, digestPath: null, commits }; // reviews/ is a symlink: no digest, rather than one written elsewhere
       }
       this.vault.appendLog("review", `[[${stem(digestPath)}]]`, now);
@@ -620,6 +622,58 @@ export class Librarian {
           return { moved: [], notMoved: [], folderKept: false };
         },
       };
+    });
+  }
+
+  /** What the library asks the owner now (`reviewAsks`): the strongest unlinked pairs and the decisions still proposed. */
+  asks(): ReviewAsks {
+    return safeAsks(this.vault.root, localDate(this.clock()));
+  }
+
+  /**
+   * Answer a suggested link, as one commit which `undo` takes back: `yes` writes `[[b]]` under `a`'s Related (the other way too, when
+   * `both`), `no` is kept so the pair is never asked about again. A page that isn't there, or isn't a plain file, is refused.
+   */
+  async answerLink(a: string, b: string, answer: "yes" | "no"): Promise<{ commit: string | null }> {
+    const root = this.vault.root;
+    return this.vault.withLock(async () => {
+      for (const rel of [a, b]) {
+        if (!isShelfPage(rel) || !lstatOrNull(join(root, rel))?.isFile() || !realFoldersTo(root, rel, false)) {
+          throw new AvanzelError(`${rel} isn't a page of the library any more, so nothing changed.`);
+        }
+      }
+      const what = answer === "yes" ? `link ${stem(a)} and ${stem(b)}` : `not ${stem(a)} and ${stem(b)}`;
+      await this.#commitOwnerChanges(what);
+      if (answer === "yes") {
+        const today = localDate(this.clock());
+        const text = readFileSync(join(root, a), "utf8");
+        const title = pageMeta(text).title;
+        const other = readFileSync(join(root, b), "utf8");
+        const linked = withDates(withRelatedLink(text, stem(b), pageMeta(other).title), today);
+        if (linked !== text) replaceInside(root, a, linked);
+      }
+      if (!recordLinkAnswer(root, a, b, answer)) throw new AvanzelError("The answer couldn't be kept inside the library, so nothing changed.");
+      const commit = await this.#commit(`avanzel: ${what}`);
+      return { commit };
+    });
+  }
+
+  /** Confirm or turn down a proposed decision, as one commit which `undo` takes back: its `status` and `decided` date are set. */
+  async decide(rel: string, status: "decided" | "rejected"): Promise<{ commit: string | null }> {
+    const root = this.vault.root;
+    return this.vault.withLock(async () => {
+      if (!isShelfPage(rel) || !lstatOrNull(join(root, rel))?.isFile() || !realFoldersTo(root, rel, false)) {
+        throw new AvanzelError(`${rel} isn't a page of the library any more, so nothing changed.`);
+      }
+      const text = readFileSync(join(root, rel), "utf8");
+      if (frontmatterFields(splitFrontmatter(text)[0]).get("kind")?.toLowerCase() !== "decision") {
+        throw new AvanzelError(`${rel} isn't a decision (its kind isn't decision), so nothing changed.`);
+      }
+      const what = `${status === "decided" ? "confirm" : "turn down"} the decision ${stem(rel)}`;
+      await this.#commitOwnerChanges(what);
+      replaceInside(root, rel, withDecision(text, status, localDate(this.clock())));
+      const commit = await this.#commit(`avanzel: ${what}`);
+      return { commit };
     });
   }
 
@@ -1734,7 +1788,16 @@ function inWords(count: number): string {
   return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][count] ?? String(count);
 }
 
-function digest(outcomes: readonly FileOutcome[], now: Date): string {
+/** The asks for the review; none when they can't be read (a check must never fail a review). */
+function safeAsks(root: string, today: string): ReviewAsks {
+  try {
+    return reviewAsks(root, today);
+  } catch {
+    return { links: [], decisions: [] };
+  }
+}
+
+function digest(outcomes: readonly FileOutcome[], now: Date, asks: ReviewAsks = { links: [], decisions: [] }): string {
   const filed = outcomes.filter((outcome) => outcome.ok);
   const failed = outcomes.filter((outcome) => !outcome.ok);
   const total = outcomes.length;
@@ -1784,6 +1847,11 @@ function digest(outcomes: readonly FileOutcome[], now: Date): string {
       // In code, so the review itself doesn't add a link to nothing.
       lines.push(`- ${wikilink(page)}: links to nothing: ${targets.map((target) => `\`[[${target}]]\``).join(", ")}`);
     }
+  }
+  if (asks.links.length || asks.decisions.length) {
+    lines.push("", "## For you", "", "Answer these in Avanzel's Library.", "");
+    for (const { a, b, reasons } of asks.links) lines.push(`- Link ${wikilink(a.path)} and ${wikilink(b.path)}? ${reasonsLine(reasons)}.`);
+    for (const { path, since } of asks.decisions) lines.push(`- Confirm the decision ${wikilink(path)}? Proposed${since ? ` since ${since}` : ""}.`);
   }
   return `${lines.join("\n")}\n`;
 }

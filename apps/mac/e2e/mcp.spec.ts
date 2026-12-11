@@ -63,7 +63,7 @@ test("an outside agent reads the library and leaves a note in its inbox, and the
   expect(pid).not.toBeNull();
 
   const { tools } = await client.listTools();
-  expect(tools.map((tool) => tool.name).sort()).toEqual(["library_overview", "read_page", "recent_changes", "remember", "search"]);
+  expect(tools.map((tool) => tool.name).sort()).toEqual(["library_overview", "project_context", "read_page", "recent_changes", "remember", "search"]);
   expect(await call("search", { query: "pnpm" })).toContain("memories/pnpm.md");
 
   const answer = JSON.parse(await call("remember", { text: "The owner keeps a changelog in every project.", tags: ["tooling"] })) as { id: string };
