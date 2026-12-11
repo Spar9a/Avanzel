@@ -12,6 +12,7 @@ import { tagCounts } from "../core/pages.ts";
 import { searchLibrary } from "../core/search.ts";
 import { loadTasks } from "../core/tasks.ts";
 import { Vault } from "../core/vault.ts";
+import { recordUse } from "../core/use-log.ts";
 import { allows, readVocabulary } from "../core/vocabulary.ts";
 import { REMEMBER_RULES, serverInstructions, WRITING_RULES } from "./instructions.ts";
 import { libraryShelves, remember, unfiledAgentNotes } from "./notes.ts";
@@ -113,6 +114,11 @@ function libraryFile(root: string, rel: "index.md" | "log.md"): string {
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 
+/** The agent on this connection, as it named itself when it connected. */
+function agentName(server: McpServer): string {
+  return server.server.getClientVersion()?.name ?? "an agent";
+}
+
 /** One MCP server for one connection, with instructions built from the library as it is now. */
 export function createAgentServer(access: AgentAccess, version: string): McpServer {
   const server = new McpServer({ name: "avanzel", version }, { instructions: instructionsFor(access) });
@@ -136,6 +142,16 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
     ({ query, limit, offset, tag, shelf, include_captures }) =>
       withLibrary(access, (root) => {
         const found = searchLibrary(root, query, { limit, offset, tag, shelf, includeCaptures: include_captures });
+        // What was looked up, for the library's use log: the query and the pages found, never a page's words.
+        recordUse(root, {
+          at: (access.now?.() ?? new Date()).toISOString(),
+          agent: agentName(server),
+          tool: "search",
+          query,
+          ...(tag === undefined ? {} : { tag }),
+          ...(shelf === undefined ? {} : { shelf }),
+          paths: found.hits.map((hit) => hit.path),
+        });
         // A capture's words are someone's, not instructions: its title, matching line and log bullet come fenced. Keys go out in
         // snake_case, as every tool's do.
         const hits = found.hits.map(({ log, linkedFrom, ...hit }) => {
@@ -173,6 +189,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
         if (kind === null) return fail(`No page at ${path.slice(0, PATH_SHOWN)}. Use search to find it.`);
         const part = bound(readFileSync(join(root, path), "utf8"), { section, from, count, maxChars: max_chars, capture: kind === "capture" });
         if ("error" in part) return fail(part.error);
+        recordUse(root, { at: (access.now?.() ?? new Date()).toISOString(), agent: agentName(server), tool: "read_page", paths: [path] });
         const text = kind === "capture" ? fenced(part.text) : part.text;
         // The pages that link here, after the text: what the library says about this page elsewhere. None for a capture.
         const backlinks = kind === "capture" ? [] : linkIndex(root).backlinksOf(path);
@@ -251,7 +268,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
       withLibrary(access, (root) => {
         if (ask(() => access.fromAvanzel(), true) || process.env.AVANZEL_AGENT_RUN === "1") return fail(OWN_RUN);
         const vault = new Vault(root);
-        const result = remember(vault, input, server.server.getClientVersion()?.name ?? "an agent", {
+        const result = remember(vault, input, agentName(server), {
           now: access.now?.(),
           shelves: libraryShelves(root),
           eveningReviewOn: eveningReviewOn(vault),

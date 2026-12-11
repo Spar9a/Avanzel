@@ -256,6 +256,24 @@ describe("read_page", () => {
   });
 });
 
+describe("the use log", () => {
+  it("notes each search and each read as one line of paths and words searched, never a page's text", async () => {
+    const root = await library();
+    const { call } = await connect({ root });
+    await call("search", { query: "pnpm", tag: "tooling" });
+    await call("read_page", { path: "memories/pnpm.md" });
+    await call("read_page", { path: "inbox/2026-11-12-pnpm.md" });
+    const lines = readFileSync(join(root, ".avanzel/use.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(lines).toMatchObject([
+      { tool: "search", query: "pnpm", tag: "tooling", paths: ["memories/pnpm.md"] },
+      { tool: "read_page", paths: ["memories/pnpm.md"] },
+      { tool: "read_page", paths: ["inbox/2026-11-12-pnpm.md"] },
+    ]);
+    expect(lines.every((line) => typeof line.at === "string" && typeof line.agent === "string")).toBe(true);
+    expect(readFileSync(join(root, ".avanzel/use.log"), "utf8")).not.toContain("prefers pnpm");
+  });
+});
+
 describe("with a tag list", () => {
   it("library_overview gives the list, and remember says which tags are off it", async () => {
     const root = await library();

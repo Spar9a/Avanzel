@@ -9,3 +9,6 @@
 raw/audio/
 # Dictations said into other apps are kept for the evening review, on this machine only
 raw/dictations/
+# What your other agents searched and read, on this machine only
+.avanzel/use.log
+.avanzel/use.log.1

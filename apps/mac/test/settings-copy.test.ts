@@ -374,7 +374,9 @@ describe("settings copy", () => {
   });
 
   it("Your other agents says what they can do, and what they can't", () => {
-    expect(OTHER_AGENTS_NOTE).toBe("Claude Code, Codex, Cursor and others can look things up in your library and leave notes for the librarian.");
+    expect(OTHER_AGENTS_NOTE).toBe(
+      "Claude Code, Codex, Cursor and others can look things up in your library and leave notes for the librarian. What they search and read is noted in your library's .avanzel/use.log, on this Mac only.",
+    );
     expect(OTHER_AGENTS_SWITCH).toBe(
       "They can read your library the way Ask does, and leave notes in your inbox for the librarian to file. They can't change or delete anything themselves: the librarian decides what to file.",
     );
