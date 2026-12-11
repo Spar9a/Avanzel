@@ -58,7 +58,8 @@ test("a held tag is accepted (it joins the list and goes back on its pages) or d
   const cars = settingsRow(settings, "cars");
   await cars.getByRole("button", { name: "Drop", exact: true }).click();
   await expect.poll(() => lastCommit(library), { timeout: 30_000 }).toBe("avanzel: decline the tag cars");
-  expect(read(library, "tags.md")).toContain("## Declined\n\nTags you dropped: Avanzel takes them off pages and doesn't propose them again.\n\n- cars\n");
+  // the owner's file keeps its own shape: only the items change
+  expect(read(library, "tags.md")).toBe("# Tags\n\n- health\n- running\n\n## Proposed\n\n## Declined\n\n- cars\n");
   await expect(cars).toHaveCount(0);
   await expect(settingsRow(settings, "2 tags in tags.md. Edit the file to change it.")).toContainText("No tags waiting.");
   await app.close();
