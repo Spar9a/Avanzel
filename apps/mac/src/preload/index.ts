@@ -78,6 +78,7 @@ const bridge: AvanzelBridge = {
     applyStudy: (apply) => ipcRenderer.invoke("settings:apply-study", apply),
     discardStudy: () => ipcRenderer.invoke("settings:discard-study"),
     setHouseStyle: (style) => ipcRenderer.invoke("settings:set-house-style", style),
+    tagList: (op) => ipcRenderer.invoke("settings:tag-list", op),
     dropStudyPreview: () => ipcRenderer.send("settings:drop-study-preview"),
     dismissStudyOffer: () => ipcRenderer.send("settings:dismiss-study-offer"),
     forgetVoices: () => ipcRenderer.invoke("settings:forget-voices"),

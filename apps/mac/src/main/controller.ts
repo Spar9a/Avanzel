@@ -66,6 +66,7 @@ import {
   SpeakerEmbedder,
   nameCallSpeaker,
   voiceName,
+  readVocabulary,
   writeWav,
   type AgentCheck,
   type Capture,
@@ -144,6 +145,7 @@ import type {
   StudyPreview,
   StudyState,
   TaskInfo,
+  LibraryInfo,
 } from "../shared/ipc.ts";
 import { CALL_CONSENT_DIALOG, CALL_CONSENT_VERSION, CALL_KEPT_LINE, CallNotes, consentIsCurrent, MAX_CALL_MS, MIC_LOST_LINE, type CallHost } from "./call-notes.ts";
 import { CallVoices, type Embedder } from "./call-voices.ts";
@@ -212,7 +214,7 @@ import { captureDisplay, captureRegion, looksBlank, previewOf } from "./screensh
 import { Setup, type SetupHost } from "./setup.ts";
 import { afterStop, defaultLibraryPath, suggestQuestions, tildePath, tooBroad, unrecordedEdits } from "./setup-model.ts";
 import { answeredBy, ShelfSuggestions, type PendingShelf } from "./shelf-suggestions.ts";
-import { askOf, libraryAskOf, ownShelvesInfo, parseShelfAsk, parseShelfOp, shelfUndoNotice } from "./shelf-asks.ts";
+import { askOf, libraryAskOf, ownShelvesInfo, parseShelfAsk, parseShelfOp, parseTagListOp, shelfUndoNotice } from "./shelf-asks.ts";
 import { shelfMadeNotes, type NotMovedReason } from "../shared/shelves.ts";
 import { parseStudyApply, studyApplyRefusal, studyEndedState, studyFailureMessage, studyOffered, studyUndoNotice, unlearnedFoldersOf } from "./study-state.ts";
 import { cursorShortcutProblemOf, freeAlternatives, likelyHolder, registerShortcuts, type ShortcutApi } from "./shortcuts.ts";
@@ -349,6 +351,13 @@ function nothingFiled(left: number): string {
 }
 
 /** What an evening review says of the captures it couldn't file; when it filed none, why the first one wasn't (say, the agent can't start). */
+/** The library's tag list as Settings shows it (`LibraryInfo.tagList`): null without a `tags.md`. */
+function tagListInfo(root: string): LibraryInfo["tagList"] {
+  const vocabulary = readVocabulary(root);
+  if (vocabulary === null) return null;
+  return { tags: vocabulary.tags.length, proposed: vocabulary.proposed.map(({ tag, pages }) => ({ tag, pages: [...pages] })) };
+}
+
 function notFiled(failed: readonly FileOutcome[], filed: number): string {
   const still = `${failed.length} couldn't be filed and are still in the inbox.`;
   const why = filed ? "" : errorLine(failed[0]?.error ?? "");
@@ -4863,6 +4872,16 @@ export class Controller {
    * turn with the library's other runs. It leaves Learn this library as it is, so it works while a study runs, and a stopped study still
    * goes on. Like a shelf's edit, it keeps no Undo record: the library's history has it. Too long a style rejects, with nothing changed.
    */
+  /** Settings → Tags: start the list, accept a held tag or drop it, as one commit through the librarian. */
+  async changeTagList(raw: unknown): Promise<SettingsSnapshot> {
+    const op = parseTagListOp(raw);
+    if (!op) throw new AvanzelError("Avanzel didn't understand that change to your tags, so nothing changed. Try again.");
+    const vault = this.requireVault();
+    await this.enqueue(async () => (await this.librarianFor(vault)).changeVocabulary(op));
+    this.shelvesChanged(); // Settings lists the tags again, and the filing prompt reads the list afresh
+    return this.snapshot();
+  }
+
   async setHouseStyle(raw: unknown): Promise<SettingsSnapshot> {
     if (typeof raw !== "string") throw new AvanzelError("Avanzel didn't understand that house style, so nothing changed. Try again.");
     const vault = this.requireVault();
@@ -6633,6 +6652,7 @@ export class Controller {
             declinedShelves: settings?.declinedShelves ?? [],
             houseStyle: settings?.houseStyle ?? "",
             unlearnedFolders: exists && settings ? unlearnedFoldersOf(counts, settings.shelves, settings.excludedFolders) : [],
+            tagList: exists ? tagListInfo(vault.root) : null,
           }
         : kept
           ? {
@@ -6655,6 +6675,7 @@ export class Controller {
               declinedShelves: [],
               houseStyle: "",
               unlearnedFolders: [],
+              tagList: null,
             }
           : null,
       hosted: this.hosted.info(),

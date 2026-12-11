@@ -87,7 +87,8 @@ parked | done`; problems `open | solved | dropped`. Memories, people and topics 
 8. Write in the language the owner used in the capture.
 9. Stay inside this folder. Do not use the network or run commands that change anything outside it.
 10. This library is private. Do not copy its content anywhere else.
-11. Reuse the library's existing tags before inventing new ones.
+11. Choose tags from `tags.md` when the library has one (a tag not on it is held until the owner accepts it);
+    otherwise reuse the library's existing tags before inventing new ones.
 12. Match people and topics against page titles and `aliases:` before creating a page; add a new alias when you recognise one.
 
 ## index.md

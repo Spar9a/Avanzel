@@ -847,6 +847,24 @@ export const DISCARD_STUDY_QUESTION = "Discard what the study learned?";
 /** The house style's editor under the shelves, once there is one: Save (Edit and Remove are the shelves' own words), and Remove's question. */
 export const HOUSE_STYLE_SAVE = "Save";
 export const REMOVE_HOUSE_STYLE_QUESTION = "Remove the house style?";
+/** Settings → General → Tags: the list agents choose from (`tags.md`), the tags held for the owner, and starting a list. */
+export const TAGS_LABEL = "Tags";
+export const TAGS_NOTE = "Agents choose tags from your library's tags.md. A tag not on it is held here until you accept it, or three pages carry it.";
+export const NO_TAG_LIST_LABEL = "No tag list yet";
+export const NO_TAG_LIST_LINE = "Without one, each agent invents tags. Start a list from the tags your pages share; you can edit it in tags.md.";
+export const START_TAG_LIST = "Start a list";
+export const TAGS_WAITING_NONE = "No tags waiting.";
+export const ACCEPT_TAG = "Accept";
+export const DROP_TAG = "Drop";
+export const tagListLine = (tags: number): string => (tags === 1 ? "1 tag in tags.md. Edit the file to change it." : `${tags} tags in tags.md. Edit the file to change it.`);
+/** A held tag's row: the pages that carried it, by name, at most four named. */
+export function heldTagLine(pages: readonly string[]): string {
+  if (pages.length === 0) return "Used by no page yet.";
+  const shown = pages.slice(0, 4).join(", ");
+  const rest = pages.length - Math.min(pages.length, 4);
+  const count = pages.length === 1 ? "Used by 1 page" : `Used by ${pages.length} pages`;
+  return `${count}: ${shown}${rest > 0 ? ` and ${rest} more` : ""}.`;
+}
 /** A study that paused on a failed run: its Notice's body, under the engine's words, with Go on with the study. */
 export const STUDY_FAILED_SAFE = "Nothing in your library changed. What was studied so far is kept.";
 /**

@@ -132,6 +132,8 @@ describe("checkPages", () => {
       linksFixed: [{ page: "topics/budget.md", count: 4 }],
       unresolved: [{ page: "topics/budget.md", targets: ["nobody"] }],
       tagsDropped: [{ page: "topics/budget.md", tags: ["anna", "dates"] }],
+      tagsHeld: [],
+      tagsPromoted: [],
     });
     expect(checked.created).toEqual(["topics/budget.md"]);
     expect(read(root, "topics/budget.md")).toBe(
@@ -209,6 +211,27 @@ describe("checkPages", () => {
     expect(read(root, "notes/owner.md")).toBe("---\ntags: [a, b, c, d, e]\n---\n# Owner's\n");
     expect(read(tmp(), "outside.md")).toBe("---\ntags: [a, b, c, d, e]\n---\n# Outside\n");
     expect(read(root, "reviews/2026-12-11-evening.md")).toBe("# Evening review\n[[nobody]]\n");
+  });
+
+  it("holds tags off the library's list in tags.md, drops declined ones, and puts a tag back on its pages once three carry it", () => {
+    write(
+      root,
+      "tags.md",
+      "# Tags\n\n- health\n- work\n- project\n\n## Proposed\n\n- money (2): [[run-a-marathon]], [[mark-smith]]\n\n## Declined\n\n- pr-12\n",
+    );
+    write(root, "topics/budget.md", "---\ntitle: Budget\ntags: [work, pr-12, money, project/avanzel, dates]\n---\n# Budget\n");
+    const checked = checkPages(root, { created: ["topics/budget.md"], modified: [], today: TODAY });
+    expect(checked.checks.tagsHeld).toEqual([{ page: "topics/budget.md", tags: ["dates"] }]);
+    expect(checked.checks.tagsPromoted).toEqual([{ tag: "money", pages: ["goals/run-a-marathon.md", "people/mark-smith.md"] }]);
+    expect(checked.checks.tagsDropped).toEqual([]);
+    expect(read(root, "topics/budget.md")).toContain("tags: [work, money, project/avanzel]\n");
+    expect(read(root, "goals/run-a-marathon.md")).toContain("tags: [health, running, money]\n");
+    expect(read(root, "people/mark-smith.md")).toContain("tags: [work, money]\n");
+    expect(read(root, "tags.md")).toBe(
+      "# Tags\n\nThe tags the librarian and your other agents choose from. One per line; a dash and a few words say what it means. Avanzel keeps the two sections below.\n\n" +
+        "- health\n- work\n- project\n- money\n\n## Proposed\n\nTags an agent used that aren't on the list. Avanzel holds them until you accept them in Settings, or three pages carry them.\n\n" +
+        "- dates (1): [[budget]]\n\n## Declined\n\nTags you dropped: Avanzel takes them off pages and doesn't propose them again.\n\n- pr-12\n",
+    );
   });
 
   it("leaves a link alone when two pages could be meant", () => {

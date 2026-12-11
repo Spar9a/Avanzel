@@ -15,6 +15,14 @@ Obsidian's graph view, backlinks and Dataview work out of the box. Edit `AGENTS.
 rules; your agent reads it on every run. Its "Your shelves" section is Avanzel's: change your own
 shelves in Settings (see below).
 
+A library can own its tags: `tags.md` lists the tags the librarian and your other agents choose from, one
+per line, with a few words on what each means if you like. Start one in Settings → General → Tags (from
+the tags your pages share; Learn this library writes one too), then edit the file as you please. With a
+list, a tag an agent uses that isn't on it comes off the page and waits under "Proposed" in the file and in
+Settings, where Accept puts it on the list and back on its pages, and Drop declines it; a tag three pages
+carry joins the list on its own. A tag that names a group takes a name after a slash, `project/avanzel`,
+and is allowed when `project` is on the list. Without a `tags.md`, tags are as the agent writes them.
+
 After each filing, Avanzel puts right what is mechanical on the pages the run wrote, before the
 filing is committed (so Undo covers it): every page gets `created` and `updated`; a `[[wikilink]]` to
 nothing is pointed at the page it meant when that is plain (its case, a shelf folder in the link, a

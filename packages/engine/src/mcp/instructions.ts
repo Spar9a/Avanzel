@@ -7,7 +7,7 @@ export const WRITING_RULES = [
   "One thing per note: one decision, preference, fact or open question.",
   "Write it to stand alone, as the librarian won't see your chat: say who and which project, use full dates, name people as the library does.",
   "Suggest the shelf and related pages from what you found.",
-  "Take tags from library_overview; add a new one only when none fits.",
+  "Tags: library_overview's vocabulary (a tag off it is held for the owner), else its tags.",
   "Put its source in context: project, repo, URL.",
   "After remember, tell the user in one line what you saved.",
   "If the user asked you to check before saving, ask before every remember.",
@@ -17,7 +17,7 @@ export const WRITING_RULES = [
 
 /** The writing rules in short, for the `remember` tool's description, which every request pays for. */
 export const REMEMBER_RULES =
-  "Search first. One thing per note, written to stand alone (who, which project, full dates). Tags from library_overview. Never secrets. Tell the user in one line what you saved.";
+  "Search first. One thing per note, written to stand alone (who, which project, full dates). Tags from library_overview's vocabulary. Never secrets. Tell the user in one line what you saved.";
 
 const SHELVES_ROOM = 160;
 

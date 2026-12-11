@@ -10,6 +10,7 @@ import { attemptChange, NoLibrary, type PaneProps } from "../parts.tsx";
 import type { ReviewEdits } from "./Reviews.tsx";
 import { Shelves } from "./Shelves.tsx";
 import type { StudyReviewState } from "./StudyReview.tsx";
+import { Tags } from "./Tags.tsx";
 
 const api = window.avanzel.settings;
 
@@ -305,6 +306,7 @@ export function General(props: PaneProps & { edits: ReviewEdits; review: StudyRe
         <NoLibrary snap={snap} onChange={onChange} attempt={attempt} />
       )}
       {lib?.exists && <Shelves {...props} shelves={lib.ownShelves} />}
+      {lib?.exists && <Tags {...props} tagList={lib.tagList} />}
       <Group label="After you speak">
         <GroupRow label="File each thought" description={fileModeLine(evening)}>
           <Segmented label="When to file" options={FILE_MODES} value={snap.app.fileMode} onChange={(fileMode) => attemptChange(props, () => api.setApp({ fileMode }))} />

@@ -66,6 +66,28 @@ describe.skipIf(!git.available())("shelf operations", () => {
     expect(librarian.settings.shelves).toEqual(loadSettings(vault.root).shelves);
   });
 
+  it("starts, accepts and declines in the tag list, each as one commit, and puts an accepted tag back on its pages", async () => {
+    write(vault.root, "goals/run.md", "---\ntitle: Run\ntags: [health, running]\n---\n# Run\n");
+    write(vault.root, "goals/swim.md", "---\ntitle: Swim\ntags: [health]\n---\n# Swim\n");
+    gitOut("add", "-A");
+    gitOut("commit", "-qm", "pages");
+    const started = await librarian.changeVocabulary({ op: "start" });
+    expect(started.vocabulary.tags).toEqual([{ tag: "health", meaning: "" }]);
+    expect(read(join(vault.root, "tags.md"))).toContain("- health\n");
+    expect(subjects()[0]).toBe("avanzel: start the tag list");
+    await expect(librarian.changeVocabulary({ op: "start" })).rejects.toThrow("has a tag list already");
+    write(vault.root, "tags.md", "# Tags\n\n- health\n\n## Proposed\n\n- running (1): [[run]]\n- money (1): [[swim]]\n");
+    const accepted = await librarian.changeVocabulary({ op: "accept", tag: "running" });
+    expect(accepted.vocabulary.tags.map((entry) => entry.tag)).toEqual(["health", "running"]);
+    expect(read(join(vault.root, "goals/run.md"))).toContain("tags: [health, running]\n");
+    expect(subjects()[0]).toBe("avanzel: accept the tag running");
+    const declined = await librarian.changeVocabulary({ op: "decline", tag: "money" });
+    expect(declined.vocabulary).toEqual({ tags: [{ tag: "health", meaning: "" }, { tag: "running", meaning: "" }], proposed: [], declined: ["money"] });
+    expect(subjects()[0]).toBe("avanzel: decline the tag money");
+    await expect(librarian.changeVocabulary({ op: "accept", tag: "nothing" })).rejects.toThrow("isn't waiting to be accepted");
+    expect(gitOut("status", "--porcelain")).toBe("");
+  });
+
   it("logs just the folder when no page moves", async () => {
     await librarian.makeShelf(PROJECTS);
     expect(read(vault.logPath).trimEnd().split("\n").at(-1)).toMatch(/\| shelf \| projects$/);

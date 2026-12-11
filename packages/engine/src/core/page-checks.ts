@@ -27,6 +27,7 @@ import {
 } from "./rename-person.ts";
 import { SPECIAL_DIRS } from "./shelves.ts";
 import { slugify } from "./vault.ts";
+import { holdTags, readVocabulary, renderVocabulary, VOCABULARY_FILE, type Held } from "./vocabulary.ts";
 
 /** The most tags a page keeps. */
 export const MAX_PAGE_TAGS = 4;
@@ -43,11 +44,15 @@ export interface PageChecks {
   unresolved: Array<{ page: string; targets: string[] }>;
   /** Pages trimmed to MAX_PAGE_TAGS tags, with the tags dropped. */
   tagsDropped: Array<{ page: string; tags: string[] }>;
+  /** Pages whose tags off the library's list were taken off and recorded as proposals in tags.md (declined ones just taken off). */
+  tagsHeld: Array<{ page: string; tags: string[] }>;
+  /** Proposals that joined the list this run, three pages carrying them, with the pages the tag went back on. */
+  tagsPromoted: Array<{ tag: string; pages: string[] }>;
 }
 
-export const emptyChecks = (): PageChecks => ({ renamed: [], unnamed: [], linksFixed: [], unresolved: [], tagsDropped: [] });
+export const emptyChecks = (): PageChecks => ({ renamed: [], unnamed: [], linksFixed: [], unresolved: [], tagsDropped: [], tagsHeld: [], tagsPromoted: [] });
 
-export interface CheckOptions {
+export interface PageCheckOptions {
   /** The run's new files and changed files, library-relative. */
   created: readonly string[];
   modified: readonly string[];
@@ -147,6 +152,21 @@ export function trimTags(text: string, used: (tag: string) => boolean, max = MAX
   const dropped = unique.filter((tag) => !kept.includes(tag));
   lines.splice(start, end - start, `tags: [${inOrder.map((tag) => yamlScalar(tag, true)).join(", ")}]`);
   return { text: plain.back(`---\n${lines.join("\n")}\n---\n${body}`), dropped };
+}
+
+/** The page's tags as written, and the page with `tags` instead (the field written as a flow list; a page with no `tags:` field is left as it is). */
+export function withTags(text: string, change: (tags: string[]) => string[]): { text: string; before: string[]; after: string[] } {
+  const plain = plainText(text);
+  const [frontmatter, body] = splitFrontmatter(plain.text);
+  if (frontmatter === "") return { text, before: [], after: [] };
+  const lines = frontmatter.split("\n");
+  const at = fieldLines(lines, "tags");
+  if (at === null) return { text, before: [], after: [] };
+  const before = listField(lines, at[0], at[1]).filter((tag, index, all) => tag !== "" && all.indexOf(tag) === index);
+  const after = change(before);
+  if (after.join("\u0000") === before.join("\u0000")) return { text, before, after };
+  lines.splice(at[0], at[1] - at[0], `tags: [${after.map((tag) => yamlScalar(tag, true)).join(", ")}]`);
+  return { text: plain.back(`---\n${lines.join("\n")}\n---\n${body}`), before, after };
 }
 
 /** The items of a list field at lines [start, end): a flow list or bare value on the key's line, or a block list's items under it. */
@@ -380,7 +400,7 @@ function renameReason(rel: string, index: Index): "capture-id" | "duplicate" | n
  * Check the pages a run created or changed (`options`) in the library at `root`, writing the fixes, and say what was done and where the
  * run's files are now. Everything is written or nothing: a failure on the way puts back what was written and reports no checks.
  */
-export function checkPages(root: string, options: CheckOptions): Checked {
+export function checkPages(root: string, options: PageCheckOptions): Checked {
   const skip = new Set([...(options.skip ?? [])].map((rel) => rel.normalize("NFC")));
   const checks = emptyChecks();
   const now = new Map<string, string>(); // a run file's path as the run left it → as it is now
@@ -429,15 +449,50 @@ export function checkPages(root: string, options: CheckOptions): Checked {
         if (renamed !== tail) journal.write("log.md", log.toString("utf8"), log.subarray(0, since).toString("utf8") + renamed);
       }
     }
+    const vocabulary = readVocabulary(root);
+    const vocabularyBefore = vocabulary === null ? null : renderVocabulary(vocabulary);
+    const promotedTo = new Map<string, string[]>(); // a promoted tag → the other pages it goes back on, by file name
     for (const page of [...new Set(now.values())].filter(checkable)) {
       const before = read(page);
       const links = fixLinks(before, (target) => index.resolve(target));
       if (links.fixed) checks.linksFixed.push({ page, count: links.fixed });
       if (links.unresolved.length) checks.unresolved.push({ page, targets: links.unresolved });
-      const tags = trimTags(links.text, (tag) => index.usedElsewhere(tag, page));
+      // With a vocabulary, the page's tags are held against it first: what is off the list comes off the page and is proposed.
+      let heldNow: Held | null = null;
+      const held =
+        vocabulary === null
+          ? null
+          : withTags(links.text, (tags) => {
+              heldNow = holdTags(vocabulary, page, tags);
+              return heldNow.kept;
+            });
+      if (heldNow !== null) {
+        const { held: off, promoted } = heldNow as Held;
+        if (off.length) checks.tagsHeld.push({ page, tags: off });
+        for (const { tag, pages } of promoted) promotedTo.set(tag, pages);
+      }
+      const tags = trimTags(held?.text ?? links.text, (tag) => index.usedElsewhere(tag, page));
       if (tags.dropped.length) checks.tagsDropped.push({ page, tags: tags.dropped });
       const after = withDates(tags.text, options.today);
       if (after !== before) journal.write(page, before, after);
+    }
+    // A tag that joined the list goes back on the pages that proposed it, where there is room under the cap.
+    for (const [tag, names] of promotedTo) {
+      const tagged: string[] = [];
+      for (const other of names.flatMap((name) => index.withStem(name))) {
+        if (!isShelfPage(other) || skip.has(other.normalize("NFC")) || !plainFile(root, other)) continue;
+        const before = read(other);
+        const retagged = withTags(before, (tags) => (tags.includes(tag) || tags.length >= MAX_PAGE_TAGS ? tags : [...tags, tag]));
+        if (retagged.text !== before) {
+          journal.write(other, before, withDates(retagged.text, options.today));
+          tagged.push(other);
+        }
+      }
+      checks.tagsPromoted.push({ tag, pages: tagged });
+    }
+    if (vocabulary !== null && vocabularyBefore !== null) {
+      const rendered = renderVocabulary(vocabulary);
+      if (rendered !== vocabularyBefore && plainFile(root, VOCABULARY_FILE)) journal.write(VOCABULARY_FILE, read(VOCABULARY_FILE), rendered);
     }
   } catch {
     journal.rollBack();

@@ -30,9 +30,11 @@ import {
 } from "./harness.ts";
 import { createInside, lstatOrNull, realFoldersTo, removeInside, replaceInside, writeInside } from "./inside.ts";
 import { parseDictionary } from "./dictionary.ts";
+import { markdownFiles } from "./pages.ts";
 import { CALL_SPEAKER_SOURCE } from "./call-speaker.ts";
-import { checkPages, emptyChecks, MAX_PAGE_TAGS, type PageChecks } from "./page-checks.ts";
-import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, topFolder, type PersonRenamedFiles } from "./rename-person.ts";
+import { checkPages, emptyChecks, MAX_PAGE_TAGS, withDates, withTags, type PageChecks } from "./page-checks.ts";
+import { decline, PROMOTE_AT, promote, readVocabulary, startingVocabulary, VOCABULARY_FILE, writeVocabulary, type Vocabulary } from "./vocabulary.ts";
+import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, stemOf, topFolder, type PersonRenamedFiles } from "./rename-person.ts";
 import { voiceName } from "./voices.ts";
 import { findNotes, type FoundNote } from "./notes-find.ts";
 import {
@@ -318,6 +320,9 @@ interface WithBefore {
  * those kept where they were, each with why (`ShelfPageKept`); and, for a remove or a decline, whether the folder was kept because
  * something other than pages was still in it.
  */
+/** What Settings asks of the tag list: start one, accept a proposal, or drop it (`Librarian.changeVocabulary`). */
+export type VocabularyOp = { op: "start" } | { op: "accept"; tag: string } | { op: "decline"; tag: string };
+
 export interface ShelfResult {
   commit: string | null;
   moved: string[];
@@ -607,11 +612,54 @@ export class Librarian {
             (rel) => rel.endsWith(".md") && rel.includes("/") && madeKeys.includes(folderKey(rel.slice(0, rel.indexOf("/")))),
           );
           if (notes.length) addLearnedNotes(root, notes);
+          // A library that learned its shelves gets its tag list too, from the tags its pages share, unless it has one already.
+          if (readVocabulary(root) === null) writeVocabulary(root, startingVocabulary(root));
           removeInside(root, STUDY_DIR);
           this.vault.appendLog("learn", made.length ? made.map((shelf) => shelf.folder).join(", ") : "library", this.clock());
           return { moved: [], notMoved: [], folderKept: false };
         },
       };
+    });
+  }
+
+  /**
+   * Change the library's tag list (`tags.md`) as one commit, which `undo` takes back: `start` writes a first list from the tags the pages
+   * share (refused when there is one); `accept` moves a proposal onto the list and puts the tag back on the pages that proposed it, where
+   * they have room under the cap; `decline` drops the proposal and declines the tag from then on. The list as it is after is returned.
+   */
+  async changeVocabulary(op: VocabularyOp): Promise<{ commit: string | null; vocabulary: Vocabulary }> {
+    const root = this.vault.root;
+    return this.vault.withLock(async () => {
+      const what = op.op === "start" ? "start the tag list" : `${op.op} the tag ${op.tag}`;
+      const current = readVocabulary(root);
+      if (op.op === "start") {
+        if (current !== null) throw new AvanzelError("This library has a tag list already, in tags.md. Edit it there.");
+      } else {
+        if (current === null) throw new AvanzelError("This library has no tag list yet, so there is nothing to accept or drop. Start a list first.");
+        if (!current.proposed.some((entry) => entry.tag === op.tag)) throw new AvanzelError(`The tag ${op.tag} isn't waiting to be accepted. Nothing changed.`);
+      }
+      await this.#commitOwnerChanges(what);
+      let vocabulary: Vocabulary;
+      if (op.op === "start") {
+        vocabulary = startingVocabulary(root);
+      } else {
+        vocabulary = current!;
+        if (op.op === "decline") decline(vocabulary, op.tag);
+        else {
+          const names = promote(vocabulary, op.tag);
+          const today = localDate(this.clock());
+          const pages = markdownFiles(root).filter((rel) => isShelfPage(rel) && names.some((name) => stemOf(rel).normalize("NFC").toLowerCase() === name.normalize("NFC").toLowerCase()));
+          for (const page of pages) {
+            if (!lstatOrNull(join(root, page))?.isFile() || !realFoldersTo(root, page, false)) continue;
+            const text = readFileSync(join(root, page), "utf8");
+            const tagged = withTags(text, (tags) => (tags.includes(op.tag) || tags.length >= MAX_PAGE_TAGS ? tags : [...tags, op.tag]));
+            if (tagged.text !== text) replaceInside(root, page, withDates(tagged.text, today));
+          }
+        }
+      }
+      if (!writeVocabulary(root, vocabulary)) throw new AvanzelError(`${VOCABULARY_FILE} couldn't be written inside the library, so nothing changed.`);
+      const commit = await this.#commit(`avanzel: ${what}`);
+      return { commit, vocabulary };
     });
   }
 
@@ -921,6 +969,7 @@ export class Librarian {
       style: this.settings.houseStyle,
       found,
       excluded: this.settings.excludedFolders,
+      vocabulary: readVocabulary(root)?.tags.map((entry) => entry.tag) ?? null,
     });
     const logBefore = this.vault.logSize();
     // Only a caller that asked for the steps is told them: Claude Code's come from its own events, and other agents'
@@ -1708,6 +1757,10 @@ function digest(outcomes: readonly FileOutcome[], now: Date): string {
       for (const page of checks.unnamed) lines.push(`  - ${wikilink(page)} keeps its name: it has no title to be named after.`);
       for (const { page, count } of checks.linksFixed) lines.push(`  - Fixed ${count} link${count === 1 ? "" : "s"} on ${wikilink(page)}.`);
       for (const { page, tags } of checks.tagsDropped) lines.push(`  - ${wikilink(page)} keeps ${inWords(MAX_PAGE_TAGS)} tags; dropped: ${tags.join(", ")}.`);
+      for (const { page, tags } of checks.tagsHeld) {
+        lines.push(`  - ${wikilink(page)}: ${tags.length === 1 ? "a tag" : "tags"} not on the list, held for you in tags.md: ${tags.join(", ")}.`);
+      }
+      for (const { tag } of checks.tagsPromoted) lines.push(`  - The tag ${tag} joined the list: ${inWords(PROMOTE_AT)} pages carry it.`);
       if (restored) lines.push("  - The agent edited your capture; your original words were restored.");
       if (guarded.length) {
         const offLimits = "library rules, settings and tasks are off-limits to it, and so are links in Avanzel's own folders";

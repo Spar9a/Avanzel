@@ -75,7 +75,7 @@ describe("file", () => {
     expect(read(vault.logPath).split(`[[${capture.id}]]`)).toHaveLength(2);
     // the page is dated by Avanzel, since the agent left no dates; nothing else was there to put right
     expect(read(join(vault.root, `ideas/idea-${capture.id}.md`))).toContain("\nstatus: seed\ncreated: 2026-10-20\nupdated: 2026-10-20\n---\n");
-    expect(outcome.checks).toEqual({ renamed: [], unnamed: [], linksFixed: [], unresolved: [], tagsDropped: [] });
+    expect(outcome.checks).toEqual({ renamed: [], unnamed: [], linksFixed: [], unresolved: [], tagsDropped: [], tagsHeld: [], tagsPromoted: [] });
   });
 
   it("points the page's links at the pages they meant, and the review says what it fixed and what still points nowhere", async () => {

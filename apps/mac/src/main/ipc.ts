@@ -114,6 +114,7 @@ export function registerIpc(controller: Controller): void {
   handle("settings:apply-study", (_e, apply: unknown) => controller.applyStudy(apply));
   handle("settings:discard-study", () => controller.discardStudy());
   handle("settings:set-house-style", (_e, style: unknown) => controller.setHouseStyle(style));
+  handle("settings:tag-list", (_e, op: unknown) => controller.changeTagList(op));
   on("settings:drop-study-preview", () => controller.dropStudyPreview());
   on("settings:dismiss-study-offer", () => controller.dismissStudyOffer());
   handle("settings:forget-voices", () => controller.forgetVoices());

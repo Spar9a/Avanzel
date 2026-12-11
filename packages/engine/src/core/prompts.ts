@@ -57,6 +57,8 @@ export interface FilePromptOptions {
   found?: readonly FoundNote[];
   /** The folders the owner left out (`Settings.excludedFolders`): the agent is told to stay out of them. */
   excluded?: readonly string[];
+  /** The library's tag list (`tags.md`), the tags agents choose from; null when the library has none. */
+  vocabulary?: readonly string[] | null;
 }
 
 /** A shelf as the filing prompt lists it. A turned-down shelf has no definition. */
@@ -217,6 +219,24 @@ function learnedShelvesNote(shelves: readonly ShelfNote[]): string {
   );
 }
 
+const MAX_VOCABULARY_SHOWN = 200;
+
+/**
+ * The library's tag list, for the agent to choose from; "" without one. Each tag is kept to one plain token, so the list can't carry
+ * a sentence of its own; at most MAX_VOCABULARY_SHOWN are named, the rest counted.
+ */
+function vocabularyNote(vocabulary: readonly string[] | null): string {
+  if (vocabulary === null) return "";
+  const tags = vocabulary.map((tag) => tag.replace(/[^\p{L}\p{N}/_-]/gu, "")).filter(Boolean);
+  const shown = tags.slice(0, MAX_VOCABULARY_SHOWN);
+  const more = tags.length - shown.length;
+  const list = tags.length === 0 ? "it is empty, so far" : `${shown.join(", ")}${more > 0 ? `, and ${more} more in tags.md` : ""}`;
+  return (
+    `Tags: choose from the library's list in tags.md: ${list}. A tag that names a group takes a name after a slash ` +
+    "(project/avanzel). A tag not on the list is taken off the page and held until the owner accepts it, so prefer one that is on it."
+  );
+}
+
 /** The house style inside its fence, no longer than settings allow; "" when there is none. */
 function styleNote(style: string): string {
   const text = [...style.trim()].slice(0, MAX_HOUSE_STYLE).join("").trim();
@@ -316,6 +336,7 @@ export function filePrompt(
     style = "",
     found = [],
     excluded = [],
+    vocabulary = null,
   }: FilePromptOptions = {},
 ): string {
   const notes: string[] = [];
@@ -344,6 +365,8 @@ export function filePrompt(
   if (offLimits) notes.push(offLimits);
   const styled = styleNote(style);
   if (styled) notes.push(styled);
+  const listed = vocabularyNote(vocabulary);
+  if (listed) notes.push(listed);
   const foundNotes = foundNote(found);
   if (foundNotes) notes.push(foundNotes);
   const standing = instructions?.trim();

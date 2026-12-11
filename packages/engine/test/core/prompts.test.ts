@@ -5,6 +5,16 @@ import { NOW } from "./helpers.ts";
 const WHEN_DONE = "When done, reply with one or two short sentences";
 
 describe("filePrompt", () => {
+  it("lists the library's tags to choose from, and says a tag off the list is held; nothing without a list", () => {
+    const prompt = filePrompt("inbox/c.md", "c", NOW, { vocabulary: ["health", "work", "project", "odd one"] });
+    expect(prompt).toContain(
+      "Tags: choose from the library's list in tags.md: health, work, project, oddone. A tag that names a group takes a name after a slash (project/avanzel). " +
+        "A tag not on the list is taken off the page and held until the owner accepts it, so prefer one that is on it.",
+    );
+    expect(filePrompt("inbox/c.md", "c", NOW, { vocabulary: [] })).toContain("tags.md: it is empty, so far.");
+    expect(filePrompt("inbox/c.md", "c", NOW)).not.toContain("tags.md");
+  });
+
   it("names the capture and the exact log line", () => {
     const prompt = filePrompt("inbox/2026-10-20-140312-run.md", "2026-10-20-140312-run", NOW);
     expect(prompt.startsWith("Avanzel task: file\n")).toBe(true);

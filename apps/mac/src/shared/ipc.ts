@@ -263,6 +263,9 @@ export interface OwnShelfInput {
  * What Settings → Your shelves asks of the library (`settings.shelves`), each one commit. `make` with `fromSuggestion`, the folder of a
  * pending suggestion, also moves that suggestion's pages onto the new shelf and takes it out of the pending ones (Edit first's Save).
  */
+/** What Settings → Tags asks of the library (`settings.tagList`), each one commit: the engine's `VocabularyOp`. */
+export type TagListOp = { op: "start" } | { op: "accept"; tag: string } | { op: "decline"; tag: string };
+
 export type ShelfOp =
   | { op: "make"; shelf: OwnShelfInput; fromSuggestion?: string }
   | { op: "edit"; folder: string; name?: string; definition?: string }
@@ -715,6 +718,11 @@ export interface LibraryInfo {
   unlearnedFolders: string[];
   /** config.toml's `house_style`: how the library is written, as a study learned it or the owner edited it; "" for none. */
   houseStyle: string;
+  /**
+   * The library's tag list (`tags.md`): how many tags agents choose from, and the tags held as proposals, each with the pages (by file
+   * name) that carried it. Null when the library has no list: Settings offers to start one.
+   */
+  tagList: { tags: number; proposed: { tag: string; pages: string[] }[] } | null;
 }
 
 /** The library's `[private]` settings: the same as the engine's PrivateModel. */
@@ -1454,6 +1462,11 @@ export interface AvanzelBridge {
     stopStudy(): void;
     /** Apply on the review screen: what the owner chose becomes shelves and the house style, as one change Undo takes back. Rejects while a study runs. */
     applyStudy(apply: StudyApply): Promise<SettingsSnapshot>;
+    /**
+     * Tags: start the library's tag list, accept a held tag (it joins the list and goes back on its pages) or drop it (declined from
+     * then on), as one commit, in turn with the library's other runs. A refusal rejects with what to do (`attemptChange`).
+     */
+    tagList(op: TagListOp): Promise<SettingsSnapshot>;
     /** Discard on the review screen, or Start again's first half: the study and what it learned are forgotten. Rejects while one runs. */
     discardStudy(): Promise<SettingsSnapshot>;
     /**

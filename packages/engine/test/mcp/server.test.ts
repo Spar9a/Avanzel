@@ -243,12 +243,26 @@ describe("read_page", () => {
   });
 });
 
+describe("with a tag list", () => {
+  it("library_overview gives the list, and remember says which tags are off it", async () => {
+    const root = await library();
+    write(root, "tags.md", "# Tags\n\n- tooling\n- project\n\n## Proposed\n\n## Declined\n");
+    const { call } = await connect({ root });
+    const overview = JSON.parse((await call("library_overview")).text);
+    expect(overview.vocabulary).toEqual(["tooling", "project"]);
+    const result = await call("remember", { text: "The owner prefers pnpm over npm.", tags: ["tooling", "pnpm", "project/shop"] });
+    expect(result.isError).toBe(false);
+    expect(JSON.parse(result.text)).toMatchObject({ new_tags: ["pnpm", "project/shop"], held_tags: ["pnpm"] });
+  });
+});
+
 describe("library_overview", () => {
   it("gives shelves with counts, tags most used first and the start of the index", async () => {
     const { call } = await connect({ root: await library() });
     const overview = JSON.parse((await call("library_overview")).text);
     expect(overview.shelves).toMatchObject({ memories: 1, goals: 1, people: 1, ideas: 0 });
     expect(overview.tags[0]).toEqual({ tag: "tooling", count: 2 });
+    expect(overview.vocabulary).toBeNull();
     expect(overview.more_tags).toBe(0);
     expect(overview).not.toHaveProperty("index_cut");
     expect(overview.index).toContain("# Index");

@@ -333,6 +333,8 @@ describe.skipIf(!git.available())("studying the library", () => {
         "Philosophy/Stoicism/Seneca.md",
       ]);
       expect(existsSync(join(vault.root, ".avanzel/study"))).toBe(false);
+      // the library gets a tag list from the tags its pages share
+      expect(existsSync(join(vault.root, "tags.md"))).toBe(true);
       expect(gitOut(vault.root, "log", "-1", "--format=%s").trim()).toBe("avanzel: learn this library");
       expect(gitOut(vault.root, "status", "--porcelain")).toBe("");
       expect(librarian.settings.houseStyle).toBe("Dates as dd.mm.yyyy.");

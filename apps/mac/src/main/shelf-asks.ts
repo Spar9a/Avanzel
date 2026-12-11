@@ -1,7 +1,7 @@
 // The shelf questions as the windows see them (`ShelfAsk`, `ShelfOp`), read from whatever a page or a file sent, and the shelves as
 // Settings lists them. Pure: the controller does the asking and the making (`Controller.makeShelf`, `changeShelves`).
 import { BUILT_IN_SHELVES, type OwnShelf } from "@avanzel/engine";
-import type { LibraryInfo, LibraryShelfAsk, ShelfAsk, ShelfOp } from "../shared/ipc.ts";
+import type { LibraryInfo, LibraryShelfAsk, ShelfAsk, ShelfOp, TagListOp } from "../shared/ipc.ts";
 import { undoRefused, type Problem } from "../shared/problems.ts";
 import { shelfUndoneNote } from "../shared/shelves.ts";
 import type { PendingShelf } from "./shelf-suggestions.ts";
@@ -28,6 +28,14 @@ export function parseShelfAsk(raw: unknown): ShelfAsk | null {
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";
+
+/** What Settings sent as a change to the tag list, or null when it isn't one. Whether the tag is waiting is the engine's to say. */
+export function parseTagListOp(raw: unknown): TagListOp | null {
+  if (!isObject(raw)) return null;
+  if (raw.op === "start") return { op: "start" };
+  if ((raw.op === "accept" || raw.op === "decline") && isString(raw.tag) && raw.tag.trim() !== "") return { op: raw.op, tag: raw.tag };
+  return null;
+}
 
 /**
  * What Settings sent as a shelf operation, or null when it isn't one: its `op`, and fields of the right types (optional ones absent or

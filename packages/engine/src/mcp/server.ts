@@ -11,6 +11,7 @@ import { tagCounts } from "../core/pages.ts";
 import { searchLibrary } from "../core/search.ts";
 import { loadTasks } from "../core/tasks.ts";
 import { Vault } from "../core/vault.ts";
+import { allows, readVocabulary } from "../core/vocabulary.ts";
 import { REMEMBER_RULES, serverInstructions, WRITING_RULES } from "./instructions.ts";
 import { libraryShelves, remember, unfiledAgentNotes } from "./notes.ts";
 import { bound, fenced, readableKind } from "./reach.ts";
@@ -197,6 +198,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
         return say(
           JSON.stringify({
             shelves: new Vault(root).shelfCounts(),
+            vocabulary: readVocabulary(root)?.tags.map((entry) => entry.tag) ?? null,
             tags: tags.slice(0, TOP_TAGS),
             more_tags: Math.max(0, tags.length - TOP_TAGS),
             index,
@@ -251,10 +253,14 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
           eveningReviewOn: eveningReviewOn(vault),
         });
         if (!result.ok) return fail(result.error);
+        // With a tag list, a tag off it is held when the note is filed: said now, so the agent can choose another.
+        const vocabulary = readVocabulary(root);
+        const held = vocabulary === null ? null : (input.tags ?? []).filter((tag) => !allows(vocabulary, tag));
         return say(
           JSON.stringify({
             id: result.id,
             new_tags: result.newTags,
+            ...(held === null ? {} : { held_tags: held }),
             similar: result.similar,
             when: result.when,
             ...(result.stripped ? { removed: "Invisible characters and HTML comments were removed from the note." } : {}),

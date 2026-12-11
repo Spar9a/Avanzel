@@ -19,9 +19,11 @@ An agent connected to Avanzel has five tools:
   relates to.
 
 `search`, `library_overview` and `remember` answer in JSON, every key in snake_case: `remember` gives the
-note's `id`, `new_tags` (its tags the library didn't use yet), `similar` (up to three pages that look like
-the same thing) and `when` it will be filed; `library_overview` gives `shelves`, `tags`, `more_tags` (how
-many tags didn't fit), `index`, and `index_cut` when `index.md` was cut.
+note's `id`, `new_tags` (its tags the library didn't use yet), `held_tags` (with a tag list, its tags that
+aren't on it: they are held when the note is filed), `similar` (up to three pages that look like the same
+thing) and `when` it will be filed; `library_overview` gives `shelves`, `vocabulary` (the library's tag list,
+or null without one), `tags`, `more_tags` (how many tags didn't fit), `index`, and `index_cut` when
+`index.md` was cut.
 
 They read what Ask reads: shelf pages, `index.md`, `log.md`, `reviews/`, and the captures in
 `inbox/` and `raw/`, your unfiled ones and call notes included. Words from a capture reach the agent
