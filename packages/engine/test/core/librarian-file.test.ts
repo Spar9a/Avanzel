@@ -73,6 +73,23 @@ describe("file", () => {
     expect(read(outcome.archivedTo ?? "")).toBe(original);
     expect(vault.pending()).toEqual([]);
     expect(read(vault.logPath).split(`[[${capture.id}]]`)).toHaveLength(2);
+    // the page is dated by Avanzel, since the agent left no dates; nothing else was there to put right
+    expect(read(join(vault.root, `ideas/idea-${capture.id}.md`))).toContain("\nstatus: seed\ncreated: 2026-10-20\nupdated: 2026-10-20\n---\n");
+    expect(outcome.checks).toEqual({ renamed: [], unnamed: [], linksFixed: [], unresolved: [], tagsDropped: [] });
+  });
+
+  it("points the page's links at the pages they meant, and the review says what it fixed and what still points nowhere", async () => {
+    write(vault.root, "goals/run-a-marathon.md", "---\ntitle: Run a marathon\nshelf: goals\ncreated: 2026-10-01\nupdated: 2026-10-01\n---\n# Run a marathon\n");
+    const capture = librarian.captureText("Train with [[Run A Marathon]] and [[Nobody]]");
+    const outcome = await only(librarian.file());
+    const page = read(join(vault.root, `ideas/idea-${capture.id}.md`));
+    expect(page).toContain("- Train with [[run-a-marathon|Run A Marathon]] and [[Nobody]] ([[" + capture.id + "]])\n");
+    expect(outcome.checks).toMatchObject({
+      linksFixed: [{ page: `ideas/idea-${capture.id}.md`, count: 3 }], // the title and the heading say it too
+      unresolved: [{ page: `ideas/idea-${capture.id}.md`, targets: ["Nobody"] }],
+    });
+    // the goal page was not written by the run: its dates are as they were
+    expect(read(join(vault.root, "goals/run-a-marathon.md"))).toContain("updated: 2026-10-01\n");
   });
 
   it("keeps the capture in the inbox when the agent fails", async () => {

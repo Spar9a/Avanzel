@@ -31,7 +31,8 @@ import {
 import { createInside, lstatOrNull, realFoldersTo, removeInside, replaceInside, writeInside } from "./inside.ts";
 import { parseDictionary } from "./dictionary.ts";
 import { CALL_SPEAKER_SOURCE } from "./call-speaker.ts";
-import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, type PersonRenamedFiles } from "./rename-person.ts";
+import { checkPages, emptyChecks, type PageChecks } from "./page-checks.ts";
+import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, topFolder, type PersonRenamedFiles } from "./rename-person.ts";
 import { voiceName } from "./voices.ts";
 import { findNotes, type FoundNote } from "./notes-find.ts";
 import {
@@ -110,7 +111,10 @@ export interface FileOutcome {
   /** The agent that left the capture, as it named itself, when it is a note from one of the owner's other agents; else null. */
   agent: string | null;
   ok: boolean;
+  /** What the run changed, as it is now: a page the checks renamed is under its new name. */
   changes: Changes;
+  /** What the engine put right on the run's pages after it (`checkPages`): names, links, tags and dates. Empty when the run failed. */
+  checks: PageChecks;
   /** The agent's reply. */
   message: string;
   archivedTo: string | null;
@@ -944,13 +948,24 @@ export class Librarian {
       const failure: RunFailure = result.ok ? { kind: "other", resetsAt: null, line: errorLine(error) } : classifyFailure(result);
       return outcome(captureId, { ...ran, error, commit, failure });
     }
+    // The run's pages, put right where that is mechanical (names, links, tags, dates), before the filing is logged and committed.
+    const checked = checkPages(root, { created: changes.created, modified: changes.modified, skip: kept.files.keys(), today: localDate(now), logBefore });
+    const pages = new Changes(checked.created, checked.modified, changes.deleted);
     if (!this.vault.logMentions(captureId, logBefore)) {
-      this.vault.appendLog("file", `[[${captureId}]] → ${changes.pages.map(wikilink).join(", ")}`, now);
+      this.vault.appendLog("file", `[[${captureId}]] → ${pages.pages.map(wikilink).join(", ")}`, now);
     }
-    this.#rememberAvanzelPages(changes.created);
+    this.#rememberAvanzelPages(pages.created);
     const archivedTo = this.vault.archive(path, now);
     const commit = await this.#commit(`avanzel: file ${captureId}`);
-    return outcome(captureId, { ...ran, ok: true, archivedTo, commit, suggestion: this.#suggestion(changes, result.output, pending, foldersBefore) });
+    return outcome(captureId, {
+      ...ran,
+      changes: pages,
+      checks: checked.checks,
+      ok: true,
+      archivedTo,
+      commit,
+      suggestion: this.#suggestion(pages, result.output, pending, foldersBefore),
+    });
   }
 
   /**
@@ -1613,6 +1628,7 @@ function outcome(captureId: string, fields: Partial<Omit<FileOutcome, "captureId
     agent: null,
     ok: false,
     changes: new Changes([], [], []),
+    checks: emptyChecks(),
     message: "",
     archivedTo: null,
     error: "",
@@ -1659,6 +1675,9 @@ function filingStep(root: string, before: Snapshot, step: ToolStep): FilingStep 
   return step.kind === "read" ? { kind: "read", path: rel } : { kind: "wrote", path: rel, created: !before.has(rel) };
 }
 
+/** How many tags a page keeps, in words, as the review says it. */
+const MAX_PAGE_TAGS_WORD = "four";
+
 function digest(outcomes: readonly FileOutcome[], now: Date): string {
   const filed = outcomes.filter((outcome) => outcome.ok);
   const failed = outcomes.filter((outcome) => !outcome.ok);
@@ -1673,12 +1692,20 @@ function digest(outcomes: readonly FileOutcome[], now: Date): string {
   }
   if (filed.length) {
     lines.push("", "## What went where", "");
-    for (const { captureId, message, changes, restored, guarded } of filed) {
-      lines.push(`- [[${captureId}]]: ${ellipsize(collapse(message), 300) || "(no reply)"}`);
+    for (const { captureId, message, changes, restored, guarded, checks } of filed) {
+      // What changed, from the files: the agent's own closing words are kept only when it changed no page.
       const created = changes.created.filter(isPage).map(wikilink);
       const updated = changes.modified.filter(isPage).map(wikilink);
-      if (created.length) lines.push(`  - New: ${created.join(", ")}`);
-      if (updated.length) lines.push(`  - Updated: ${updated.join(", ")}`);
+      const parts = [created.length ? `new ${created.join(", ")}` : "", updated.length ? `updated ${updated.join(", ")}` : ""].filter(Boolean);
+      if (parts.length) lines.push(`- [[${captureId}]]: ${parts.join("; ")}.`);
+      else lines.push(`- [[${captureId}]]: no page changed. The agent said: ${ellipsize(collapse(message), 300) || "(no reply)"}`);
+      for (const { from, to, why } of checks.renamed) {
+        const reason = why === "capture-id" ? "pages are named after their title" : `another shelf has a page called ${stem(from)}`;
+        lines.push(`  - Renamed ${wikilink(from)} to ${wikilink(to)} on ${topFolder(to)}: ${reason}.`);
+      }
+      for (const page of checks.unnamed) lines.push(`  - ${wikilink(page)} is named after a capture and has no title to be named after.`);
+      for (const { page, count } of checks.linksFixed) lines.push(`  - Fixed ${count} link${count === 1 ? "" : "s"} on ${wikilink(page)}.`);
+      for (const { page, tags } of checks.tagsDropped) lines.push(`  - ${wikilink(page)} keeps ${MAX_PAGE_TAGS_WORD} tags; dropped: ${tags.join(", ")}.`);
       if (restored) lines.push("  - The agent edited your capture; your original words were restored.");
       if (guarded.length) {
         const offLimits = "library rules, settings and tasks are off-limits to it, and so are links in Avanzel's own folders";
@@ -1686,11 +1713,15 @@ function digest(outcomes: readonly FileOutcome[], now: Date): string {
       }
     }
   }
-  if (failed.length) {
+  const unresolved = filed.flatMap(({ checks }) => checks.unresolved);
+  if (failed.length || unresolved.length) {
     lines.push("", "## Needs attention", "");
     for (const { captureId, error, savedOriginal } of failed) {
       const where = savedOriginal ? `your words are kept in ${savedOriginal}` : "still in the inbox";
       lines.push(`- [[${captureId}]]: ${errorLine(error) || "the agent failed"} (${where})`);
+    }
+    for (const { page, targets } of unresolved) {
+      lines.push(`- ${wikilink(page)}: links to nothing: ${targets.map((target) => `[[${target}]]`).join(", ")}`);
     }
   }
   return `${lines.join("\n")}\n`;

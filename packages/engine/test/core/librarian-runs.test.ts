@@ -347,10 +347,8 @@ describe("eveningReview", () => {
         "",
         "## What went where",
         "",
-        `- [[${greenhouse.id}]]: Filed into [[idea-${greenhouse.id}]].`,
-        `  - New: [[idea-${greenhouse.id}]]`,
-        `- [[${trip.id}]]: Filed into [[idea-${trip.id}]].`,
-        `  - New: [[idea-${trip.id}]]`,
+        `- [[${greenhouse.id}]]: new [[idea-${greenhouse.id}]].`,
+        `- [[${trip.id}]]: new [[idea-${trip.id}]].`,
         "",
         "## Needs attention",
         "",
@@ -408,9 +406,18 @@ describe("eveningReview", () => {
     const capture = librarian.captureText("Original words");
     const review = await librarian.eveningReview();
     expect(read(review.digestPath ?? "")).toContain(
-      `- [[${capture.id}]]: Filed into [[idea-${capture.id}]].\n  - New: [[idea-${capture.id}]]\n` +
+      `- [[${capture.id}]]: new [[idea-${capture.id}]].\n` +
         "  - The agent edited your capture; your original words were restored.\n",
     );
+  });
+
+  it("says what the checks put right on the run's pages, and lists links to nothing under Needs attention", async () => {
+    write(vault.root, "goals/run-a-marathon.md", "---\ntitle: Run a marathon\nshelf: goals\n---\n# Run a marathon\n");
+    const capture = librarian.captureText("Train with [[Run A Marathon]] and [[Nobody]]");
+    const review = await librarian.eveningReview();
+    const digest = read(review.digestPath ?? "");
+    expect(digest).toContain(`- [[${capture.id}]]: new [[idea-${capture.id}]].\n  - Fixed 3 links on [[idea-${capture.id}]].\n`);
+    expect(digest).toContain(`## Needs attention\n\n- [[idea-${capture.id}]]: links to nothing: [[Nobody]]\n`);
   });
 
   it("notes the links it removed from Avanzel's own folders", async () => {

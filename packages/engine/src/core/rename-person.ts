@@ -42,7 +42,7 @@ export interface PersonRenamedFiles {
 }
 
 /** A name as names are compared: one Unicode form, one case. */
-const key = (text: string): string => text.normalize("NFC").toLowerCase().trim();
+export const key = (text: string): string => text.normalize("NFC").toLowerCase().trim();
 
 const RUSSIAN: Readonly<Record<string, string>> = {
   а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o",
@@ -90,13 +90,13 @@ export function freeStem(stem: string, taken: (stem: string) => boolean, obsidia
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** [[target#heading|shown]], or the embed ![[…]]: the parts a rename looks at. In a table the pipe is written `\|`, which the shown part keeps. */
-const WIKILINK = /(!?\[\[)([^[\]|#\n\\]+)(#[^[\]|\n\\]*)?(\\?\|[^[\]\n]*)?\]\]/g;
+export const WIKILINK = /(!?\[\[)([^[\]|#\n\\]+)(#[^[\]|\n\\]*)?(\\?\|[^[\]\n]*)?\]\]/g;
 
 /** Code (fenced blocks, and `inline` spans): what is written there is shown as it is, so a rename leaves it. */
 const CODE = /^(```|~~~)[^\n]*\n[\s\S]*?(?:^\1[^\n]*$|(?![\s\S]))|`[^`\n]+`/gm;
 
 /** `text` with `change` made to each part of it outside code. */
-function outsideCode(text: string, change: (part: string) => string): string {
+export function outsideCode(text: string, change: (part: string) => string): string {
   let out = "";
   let last = 0;
   for (const match of text.matchAll(CODE)) {
@@ -107,7 +107,7 @@ function outsideCode(text: string, change: (part: string) => string): string {
 }
 
 /** `text` as the functions here read it, line ends `\n` and no byte-order mark, and a way back to how it was written. */
-function plainText(text: string): { text: string; back: (out: string) => string } {
+export function plainText(text: string): { text: string; back: (out: string) => string } {
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
   const crlf = text.includes("\r\n");
   const plain = text.slice(bom.length).replace(/\r\n/g, "\n");
@@ -147,7 +147,7 @@ export function linksTo(text: string, stem: string): boolean {
 }
 
 /** A frontmatter field's lines: `key: value`, or `key:` and the `  - item` lines under it. [start, end) in `lines`, or null. */
-function fieldLines(lines: readonly string[], field: string): [number, number] | null {
+export function fieldLines(lines: readonly string[], field: string): [number, number] | null {
   const start = lines.findIndex((line) => new RegExp(`^${field}:(\\s|$)`).test(line));
   if (start === -1) return null;
   let end = start + 1;
@@ -157,14 +157,14 @@ function fieldLines(lines: readonly string[], field: string): [number, number] |
 }
 
 /** A list field's items: `[a, "b c"]`, a bare scalar, or (from a block list) one item each; quoted items unquoted. */
-function listItems(value: string): string[] {
+export function listItems(value: string): string[] {
   const trimmed = value.trim();
   if (trimmed.startsWith("[")) return flowItems(trimmed);
   return trimmed ? [scalarValue(trimmed)] : [];
 }
 
 /** The page's aliases, from `aliases: [a, b]`, `aliases: a`, or a block list under `aliases:`. */
-function aliasesIn(lines: readonly string[]): string[] {
+export function aliasesIn(lines: readonly string[]): string[] {
   const at = fieldLines(lines, "aliases");
   if (!at) return [];
   const [start, end] = at;
@@ -234,7 +234,7 @@ export function withCallRenamed(written: string, from: string, to: string): stri
 }
 
 /** Whether `rel` is a plain file inside the library: not a link to one elsewhere (it would be replaced by a copy), not under a linked folder. */
-function plainFile(root: string, rel: string): boolean {
+export function plainFile(root: string, rel: string): boolean {
   return lstatOrNull(join(root, rel))?.isFile() === true && realFoldersTo(root, rel, false);
 }
 
@@ -259,15 +259,15 @@ function markdownUnder(root: string, folder: string): string[] {
   return found;
 }
 
-const stemOf = (rel: string): string => basename(rel).replace(/\.md$/i, "");
-const topFolder = (rel: string): string => (rel.includes("/") ? rel.slice(0, rel.indexOf("/")) : "");
+export const stemOf = (rel: string): string => basename(rel).replace(/\.md$/i, "");
+export const topFolder = (rel: string): string => (rel.includes("/") ? rel.slice(0, rel.indexOf("/")) : "");
 
 /**
  * The library's files as a rename changes them, all at once or not at all: each new text is written whole (`replaceInside`), the page's
  * file is renamed, and when anything fails on the way, what was written already is put back as it was, and the file named back, before
  * the failure goes on to the caller. So a rename never leaves some links pointing at a file that is no longer there.
  */
-class Journal {
+export class Journal {
   readonly #root: string;
   readonly #undo: (() => void)[] = [];
 

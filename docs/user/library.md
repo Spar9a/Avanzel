@@ -15,6 +15,15 @@ Obsidian's graph view, backlinks and Dataview work out of the box. Edit `AGENTS.
 rules; your agent reads it on every run. Its "Your shelves" section is Avanzel's: change your own
 shelves in Settings (see below).
 
+After each filing, Avanzel puts right what is mechanical on the pages the run wrote, before the
+filing is committed (so Undo covers it): every page gets `created` and `updated`; a `[[wikilink]]` to
+nothing is pointed at the page it meant when that is plain (its case, a shelf folder in the link, a
+title or an alias instead of the file name), and the rest are listed in the evening review under
+Needs attention; a new page named after a capture id, or sharing a file name with a page on another
+shelf, is named after its title; and a page keeps at most four tags (the ones other pages carry first).
+A page's words are never changed, and your own notes on learned shelves are left alone. The review's
+"What went where" says what changed per capture and what was put right.
+
 Avanzel enforces a few guarantees no matter how the agent behaves:
 
 - in the Mac app, a Claude Code write to `inbox/`, `raw/`, `tasks/`, any file or folder whose name
