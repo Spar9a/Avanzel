@@ -25,6 +25,8 @@ write. Everything is plain Markdown, so it works in any editor and in Obsidian.
 
 The owner may add shelves of their own in Avanzel; they are listed under "Your shelves" below. A shelf learned from the library may have subfolders; its map in "Your shelves" says how they are used. Never create a top-level folder yourself, except `meetings/` for a call: when a thought fits no shelf, file it on the closest one and suggest a shelf as the filing prompt says.
 
+A folder whose name starts with a dot (`.tools/`, say) is the owner's own: their scripts and their data. Avanzel never reads it, and you never write there. Avanzel rewrites only its own marked sections of this file ("Your shelves" and the house style's); everything else here is the owner's and stays as they wrote it.
+
 <!-- avanzel:shelves -->
 ## Your shelves
 
@@ -89,6 +91,7 @@ parked | done`; problems `open | solved | dropped`. Memories, people and topics 
 10. This library is private. Do not copy its content anywhere else.
 11. Choose tags from `tags.md` when the library has one (a tag not on it is held until the owner accepts it);
     otherwise reuse the library's existing tags before inventing new ones.
+    A tag that names a group takes a name after a slash: `project/avanzel`, `area/home`.
 12. Match people and topics against page titles and `aliases:` before creating a page; add a new alias when you recognise one.
 
 ## index.md

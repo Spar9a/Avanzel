@@ -151,3 +151,20 @@ in how many runs.
 
 You can run "Learn this library…" again later. It proposes definitions only for folders that still have
 none, and a fresh house style, shown next to the one in use.
+
+## Your own scripts and files
+
+A folder whose name starts with a dot is yours: Avanzel never reads it, agents can't write there, and it
+is never taken for a shelf. Keep your scripts and their data in `.tools/`, say. A plain top-level folder,
+by contrast, is read as notes: Learn this library offers to study it, and the panel lists what is in it.
+
+`AGENTS.md` is written once, when the library is made. After that Avanzel rewrites only the text between
+its markers, `<!-- avanzel:shelves -->` … `<!-- /avanzel:shelves -->` and the house style's section; a
+section you add outside them stays through every update.
+
+Tags can be grouped with a slash, `project/avanzel`, `area/home`; `search` with `tag: project` finds every
+page below the group, and a group is allowed on the tag list by its first part.
+
+A scheduled review runs its agent with file tools only: it reads and writes the library and nothing else,
+and cannot run a script. The `tools:` line in a review's file is kept for later and does nothing today. To
+run a script of your own after filing, schedule it outside Avanzel, on the library's folder.
