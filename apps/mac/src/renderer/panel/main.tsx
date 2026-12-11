@@ -811,6 +811,12 @@ function PageDetails({ page }: { page: PanelPage }) {
           )
         ),
       )}
+      {/* The pages that link here, folded away as the log is: Avanzel reads them from the library, so no page keeps them by hand. */}
+      {page.linkedFrom.length > 0 && (
+        <Disclosure label="Linked from" count={page.linkedFrom.length}>
+          <Items items={page.linkedFrom.map((link) => ({ text: link.title ?? link.path.replace(/\.md$/, "") }))} />
+        </Disclosure>
+      )}
       {page.updated && page.updated !== page.created && (
         <Text variant="caption" tone="secondary">{`Made ${pageDay(page.created)}, changed ${pageDay(page.updated)}`}</Text>
       )}

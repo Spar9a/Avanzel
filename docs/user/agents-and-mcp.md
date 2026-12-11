@@ -11,8 +11,10 @@ It is off until you turn it on.
 
 An agent connected to Avanzel has five tools:
 
-- `search`: finds pages by words, a tag or a shelf. It can include captures too.
-- `read_page`: reads one page, or one section of it.
+- `search`: finds pages by words, a tag or a shelf, each hit with `linked_from`, how many pages link to
+  it. It can include captures too.
+- `read_page`: reads one page, or one section of it, and ends with the pages that link to it ("Linked
+  from: goals/run.md (Run a marathon)").
 - `library_overview`: the shelves, the tags the library uses most, and the start of `index.md`.
 - `recent_changes`: the last lines of `log.md`.
 - `remember`: leaves a note in your inbox, with tags, a suggested title and shelf, and the pages it

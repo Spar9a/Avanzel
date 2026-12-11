@@ -7,6 +7,7 @@ import type { Readable, Writable } from "node:stream";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { linkIndex } from "../core/backlinks.ts";
 import { tagCounts } from "../core/pages.ts";
 import { searchLibrary } from "../core/search.ts";
 import { loadTasks } from "../core/tasks.ts";
@@ -121,7 +122,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
     {
       title: "Search the library",
       description:
-        "Keyword search of the library's pages (ignores case, ё = е). Returns total, offset and hits: path, title, shelf, tags, the matching line and its log entry.",
+        "Keyword search of the library's pages (ignores case, ё = е). Returns total, offset and hits: path, title, shelf, tags, the matching line, its log entry and linked_from, how many pages link to it.",
       inputSchema: {
         query: z.string().describe("Words to look for"),
         limit: z.number().optional().describe("Hits per answer, default 10, at most 50"),
@@ -137,9 +138,9 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
         const found = searchLibrary(root, query, { limit, offset, tag, shelf, includeCaptures: include_captures });
         // A capture's words are someone's, not instructions: its title, matching line and log bullet come fenced. Keys go out in
         // snake_case, as every tool's do.
-        const hits = found.hits.map(({ log, ...hit }) => {
+        const hits = found.hits.map(({ log, linkedFrom, ...hit }) => {
           const entry = log && { date: log.date, text: log.text, capture_id: log.captureId };
-          if (hit.capture === null) return { ...hit, log: entry };
+          if (hit.capture === null) return { ...hit, linked_from: linkedFrom, log: entry };
           return {
             ...hit,
             title: hit.title === null ? null : fenced(hit.title),
@@ -156,7 +157,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
     {
       title: "Read a page",
       description:
-        "Read a page or note by its path from search, front matter included. section gives one heading's part; from and count pick lines (with section, from counts from its first line). A cut answer says the from to go on with.",
+        "Read a page or note by its path from search, front matter included, then the pages that link to it (Linked from). section gives one heading's part; from and count pick lines (with section, from counts from its first line). A cut answer says the from to go on with.",
       inputSchema: {
         path: z.string().describe("Path in the library, such as goals/run.md"),
         section: z.string().optional().describe("A heading's text"),
@@ -173,9 +174,12 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
         const part = bound(readFileSync(join(root, path), "utf8"), { section, from, count, maxChars: max_chars, capture: kind === "capture" });
         if ("error" in part) return fail(part.error);
         const text = kind === "capture" ? fenced(part.text) : part.text;
-        if (part.continueFrom === null) return say(text);
+        // The pages that link here, after the text: what the library says about this page elsewhere. None for a capture.
+        const backlinks = kind === "capture" ? [] : linkIndex(root).backlinksOf(path);
+        const linked = backlinks.length ? `\n\nLinked from: ${backlinks.map((link) => (link.title ? `${link.path} (${link.title})` : link.path)).join(", ")}` : "";
+        if (part.continueFrom === null) return say(`${text}${linked}`);
         const where = [`path: ${JSON.stringify(path)}`, ...(section === undefined ? [] : [`section: ${JSON.stringify(section)}`])];
-        return say(`${text}\n\n(Cut here. To read on, call read_page with ${where.join(", ")}, from: ${part.continueFrom}.)`);
+        return say(`${text}\n\n(Cut here. To read on, call read_page with ${where.join(", ")}, from: ${part.continueFrom}.)${linked}`);
       }),
   );
 

@@ -23,6 +23,11 @@ Settings, where Accept puts it on the list and back on its pages, and Drop decli
 carry joins the list on its own. A tag that names a group takes a name after a slash, `project/avanzel`,
 and is allowed when `project` is on the list. Without a `tags.md`, tags are as the agent writes them.
 
+Links go one way: a page lists what it relates to, and Avanzel reads the library's wikilinks to show
+what links back. A page in the panel's Library has "Linked from" under its sections, agents get the same
+from `read_page`, and `search` says how many pages link to each hit. No page keeps a list of what links to
+it by hand.
+
 After each filing, Avanzel puts right what is mechanical on the pages the run wrote, before the
 filing is committed (so Undo covers it): every page gets `created` and `updated`; a `[[wikilink]]` to
 nothing is pointed at the page it meant when that is plain (its case, a shelf folder in the link, a

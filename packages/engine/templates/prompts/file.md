@@ -12,7 +12,7 @@ File this new capture: `${capture_path}` (capture id: ${capture_id}).
 3. For each thing it is about, update the existing page if there is one (check index.md and search
    the shelf); otherwise create a page in the format AGENTS.md describes.
 4. On every page you touch: add a dated `## Log` bullet citing ([[${capture_id}]]), refresh the
-   summary, set `updated: ${today}`, and link related pages both ways.
+   summary, set `updated: ${today}`, and link related pages (Avanzel shows what links back).
 5. Update index.md: one line per new page under its shelf heading; adjust lines whose summary changed.
 6. Append one line to log.md in exactly this form:
    - ${now} | file | [[${capture_id}]] → [[page-name]], [[another-page]]

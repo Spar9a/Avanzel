@@ -197,6 +197,19 @@ describe("read_page", () => {
     expect(result).toEqual({ text: readFileSync(join(root, "memories/pnpm.md"), "utf8").trimEnd(), isError: false });
   });
 
+  it("ends a page with the pages that link to it, and a capture with nothing", async () => {
+    const root = await library();
+    write(root, "topics/tools.md", "---\ntitle: Tools\n---\n# Tools\n\nSee [[pnpm]] and [[Package manager]] in words only.\n");
+    const { call } = await connect({ root });
+    const result = await call("read_page", { path: "memories/pnpm.md" });
+    expect(result.text).toBe(`${readFileSync(join(root, "memories/pnpm.md"), "utf8").trimEnd()}\n\nLinked from: topics/tools.md (Tools)`);
+    const cut = await call("read_page", { path: "memories/pnpm.md", count: 1 });
+    expect(cut.text).toMatch(/\(Cut here\..*\)\n\nLinked from: topics\/tools\.md \(Tools\)$/s);
+    const search = JSON.parse((await call("search", { query: "pnpm", include_captures: true })).text);
+    expect(search.hits.find((hit: { path: string }) => hit.path === "memories/pnpm.md").linked_from).toBe(1);
+    expect(search.hits.find((hit: { path: string }) => hit.path === "raw/2026-11-02-run.md")).not.toHaveProperty("linked_from");
+  });
+
   it("fences a capture", async () => {
     const { call } = await connect({ root: await library() });
     const result = await call("read_page", { path: "inbox/2026-11-12-pnpm.md" });

@@ -129,6 +129,17 @@ describe("library pages", () => {
     expect(pages[1]).toMatchObject({ title: "Older idea", shelf: "ideas", status: null, tags: [] });
   });
 
+  it("says which pages link to each page", () => {
+    const root = library();
+    mkdirSync(path.join(root, "problems"));
+    mkdirSync(path.join(root, "goals"));
+    writeFileSync(path.join(root, "problems", "knee-pain.md"), "---\ntitle: Knee pain\n---\n# Knee pain\n");
+    writeFileSync(path.join(root, "goals", "run.md"), "---\ntitle: Run\n---\n# Run\n\nMind the [[Knee-Pain]].\n");
+    const pages = libraryPages(root);
+    expect(pages.find((p) => p.path === "problems/knee-pain.md")?.linkedFrom).toEqual([{ path: "goals/run.md", title: "Run" }]);
+    expect(pages.find((p) => p.path === "goals/run.md")?.linkedFrom).toEqual([]);
+  });
+
   it("lists the pages of the owner's own shelves, by front matter or folder, and of meetings", () => {
     const root = library();
     mkdirSync(path.join(root, "projects"));
@@ -192,7 +203,7 @@ describe("panel copy", () => {
 
   it("sorts pages by change, by making, by title and by shelf", () => {
     const page = (path: string, title: string, shelf: string | null, created: string, updated: string) =>
-      ({ path, title, shelf, status: null, tags: [], created, updated, summary: "", sections: [], attachments: [], attachmentNames: [] });
+      ({ path, title, shelf, status: null, tags: [], created, updated, summary: "", sections: [], linkedFrom: [], attachments: [], attachmentNames: [] });
     const pages = [
       page("a", "Beta", "topics", "2026-11-01", "2026-11-06"),
       page("b", "Alpha", "goals", "2026-11-05", "2026-11-05"),

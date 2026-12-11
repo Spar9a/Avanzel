@@ -1,5 +1,6 @@
 // The library's pages as the menu bar panel's Library lists them: each shelf's Markdown pages, read from their front matter and
 // their text, newest change first.
+import { linkIndex, type LinkIndex } from "@avanzel/engine";
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { PANEL_PAGES, type PanelPage } from "../shared/ipc.ts";
@@ -136,7 +137,7 @@ function dateField(value: string | string[] | undefined): string | null {
  * One page, read from `file` (absolute) in the library at `root`. Its shelf is the front matter's `shelf:` when that is a built-in or
  * own folder (`ownFolders`), else its folder when that is one, else null. Null for a file that can't be read.
  */
-export function readPage(root: string, file: string, ownFolders: readonly string[] = []): PanelPage | null {
+export function readPage(root: string, file: string, ownFolders: readonly string[] = [], links: LinkIndex = linkIndex(root)): PanelPage | null {
   let text: string;
   let stat: ReturnType<typeof statSync>;
   try {
@@ -167,6 +168,7 @@ export function readPage(root: string, file: string, ownFolders: readonly string
     updated: dateField(fields.updated) ?? day(stat.mtime),
     summary: words.summary,
     sections: words.sections,
+    linkedFrom: links.backlinksOf(rel),
     attachments: attachmentsIn(root, text),
     attachmentNames: attachmentNamesIn(root, text),
   };
@@ -331,8 +333,9 @@ export function libraryPages(root: string, ownFolders: readonly string[] = []): 
   }
   files.sort((a, b) => b.mtime - a.mtime);
   const pages: { page: PanelPage; mtime: number }[] = [];
+  const links = linkIndex(root); // the library's links, read once for every page listed
   for (const { file, mtime } of files.slice(0, PANEL_PAGES * 2)) {
-    const page = readPage(root, file, ownFolders);
+    const page = readPage(root, file, ownFolders, links);
     if (page) pages.push({ page, mtime });
   }
   pages.sort((a, b) => (b.page.updated ?? "").localeCompare(a.page.updated ?? "") || b.mtime - a.mtime);

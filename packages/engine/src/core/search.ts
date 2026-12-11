@@ -2,6 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { linkIndex } from "./backlinks.ts";
 import { visibleFiles } from "./changes.ts";
 import { fold, logBullets, markdownFiles, pageMeta, type LogBullet } from "./pages.ts";
 
@@ -55,6 +56,8 @@ export interface PageHit {
   log: LogBullet | null;
   /** Set for captures only: whether the librarian has filed it yet. */
   capture: "filed" | "unfiled" | null;
+  /** How many shelf pages link to this page (0 for a capture). */
+  linkedFrom: number;
 }
 
 export interface SearchOptions {
@@ -131,7 +134,13 @@ export function searchLibrary(
       line: matchingLine(text, terms, fold),
       log: logBullets(text).find((bullet) => terms.some((term) => fold(bullet.text).includes(term))) ?? null,
       capture,
+      linkedFrom: 0,
     });
+  }
+  // The pages' backlinks, read once, for the hits that are pages.
+  if (hits.some((hit) => hit.capture === null)) {
+    const links = linkIndex(root);
+    for (const hit of hits) if (hit.capture === null) hit.linkedFrom = links.count(hit.path);
   }
   const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   hits.sort(

@@ -83,7 +83,7 @@ parked | done`; problems `open | solved | dropped`. Memories, people and topics 
    `done` instead.
 6. Cite every fact you add with its capture: `([[capture-id]])`.
 7. Link generously with `[[page-name]]` wikilinks (file name without `.md`) and list related pages
-   under `## Related` on both pages.
+   under `## Related`. Avanzel shows what links back, so a link need not be written on both pages.
 8. Write in the language the owner used in the capture.
 9. Stay inside this folder. Do not use the network or run commands that change anything outside it.
 10. This library is private. Do not copy its content anywhere else.

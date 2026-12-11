@@ -1759,6 +1759,8 @@ export interface PanelPage {
   summary: string;
   /** Its `##` sections, each with its lines (list items without their marks), for the open row. */
   sections: { heading: string; lines: string[] }[];
+  /** The pages that link to this one, by path and title, for the open row's Linked from. */
+  linkedFrom: { path: string; title: string | null }[];
   /** The files of the library's raw/attachments it names (videos, screenshots, files added to it) that are there, in its order. */
   attachments: string[];
   /**
