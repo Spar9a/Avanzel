@@ -35,7 +35,7 @@ export class LinkIndex {
         continue;
       }
       texts.set(rel, text);
-      this.#titles.set(rel, pageMeta(text).title);
+      this.#titles.set(rel, pageMeta(plainText(text).text).title);
       const stem = key(stemOf(rel));
       stems.set(stem, [...(stems.get(stem) ?? []), rel]);
     }

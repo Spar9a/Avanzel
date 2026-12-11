@@ -8,6 +8,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { linkIndex } from "../core/backlinks.ts";
+import { loadSettings } from "../core/config.ts";
 import { tagCounts } from "../core/pages.ts";
 import { ProjectIndex } from "../core/projects.ts";
 import { searchLibrary } from "../core/search.ts";
@@ -115,6 +116,15 @@ function libraryFile(root: string, rel: "index.md" | "log.md"): string {
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 
+/** The folders the owner left out (`Settings.excludedFolders`); none when the settings can't be read. */
+function excludedFolders(root: string): string[] {
+  try {
+    return loadSettings(root).excludedFolders;
+  } catch {
+    return [];
+  }
+}
+
 /** The agent on this connection, as it named itself when it connected. */
 function agentName(server: McpServer): string {
   return server.server.getClientVersion()?.name ?? "an agent";
@@ -220,7 +230,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
         return say(
           JSON.stringify({
             shelves: new Vault(root).shelfCounts(),
-            projects: new ProjectIndex(root).projects().map((page) => ({ path: page.path, title: page.title })),
+            projects: new ProjectIndex(root, { excluded: excludedFolders(root) }).projects().map((page) => ({ path: page.path, title: page.title })),
             vocabulary: readVocabulary(root)?.tags.map((entry) => entry.tag) ?? null,
             tags: tags.slice(0, TOP_TAGS),
             more_tags: Math.max(0, tags.length - TOP_TAGS),
@@ -242,13 +252,13 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
     },
     ({ project }) =>
       withLibrary(access, (root) => {
-        const index = new ProjectIndex(root);
+        const index = new ProjectIndex(root, { excluded: excludedFolders(root) });
         const page = index.find(project);
         if (page === null) {
           const known = index.projects().map((other) => other.path);
           return fail(known.length ? `No project called ${project.slice(0, PATH_SHOWN)}. The projects: ${known.join(", ")}.` : "This library has no project pages yet. The owner makes one on a projects shelf, or with kind: project.");
         }
-        recordUse(root, { at: (access.now?.() ?? new Date()).toISOString(), agent: agentName(server), tool: "read_page", paths: [page.path] });
+        recordUse(root, { at: (access.now?.() ?? new Date()).toISOString(), agent: agentName(server), tool: "project_context", paths: [page.path] });
         return say(JSON.stringify(index.context(page, (access.now?.() ?? new Date()).toISOString().slice(0, 10))));
       }),
   );

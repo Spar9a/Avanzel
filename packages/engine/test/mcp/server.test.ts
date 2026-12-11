@@ -281,14 +281,14 @@ describe("the use log", () => {
     await call("search", { query: "pnpm", tag: "tooling" });
     await call("read_page", { path: "memories/pnpm.md" });
     await call("read_page", { path: "inbox/2026-11-12-pnpm.md" });
-    const lines = readFileSync(join(root, ".avanzel/use.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const lines = readFileSync(join(root, ".avanzel/use/log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(lines).toMatchObject([
       { tool: "search", query: "pnpm", tag: "tooling", paths: ["memories/pnpm.md"] },
       { tool: "read_page", paths: ["memories/pnpm.md"] },
       { tool: "read_page", paths: ["inbox/2026-11-12-pnpm.md"] },
     ]);
     expect(lines.every((line) => typeof line.at === "string" && typeof line.agent === "string")).toBe(true);
-    expect(readFileSync(join(root, ".avanzel/use.log"), "utf8")).not.toContain("prefers pnpm");
+    expect(readFileSync(join(root, ".avanzel/use/log.jsonl"), "utf8")).not.toContain("prefers pnpm");
   });
 });
 

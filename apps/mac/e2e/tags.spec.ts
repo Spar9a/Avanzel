@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { launchOn } from "./capsule-helpers.ts";
-import { gitOut, makeLibrary, openSettings, paneOf, settingsRow } from "./helpers.ts";
+import { gitOut, makeLibrary, openSettings, settingsRow } from "./helpers.ts";
 
 const read = (library: string, rel: string) => readFileSync(path.join(library, rel), "utf8");
 const lastCommit = (library: string) => gitOut(library, "log", "-1", "--format=%s").trim();
@@ -25,7 +25,6 @@ test("a library without a tag list is offered one, and Start a list writes tags.
   const library = await taggedLibrary();
   const { app } = await launchOn(library);
   const settings = await openSettings(app);
-  const general = paneOf(settings, "General");
   const row = settingsRow(settings, "No tag list yet");
   await expect(row).toContainText("Without one, each agent invents tags.");
   await row.getByRole("button", { name: "Start a list", exact: true }).click();
@@ -49,7 +48,6 @@ test("a held tag is accepted (it joins the list and goes back on its pages) or d
   gitOut(library, "commit", "-qm", "a tag list with two tags waiting");
   const { app } = await launchOn(library);
   const settings = await openSettings(app);
-  const general = paneOf(settings, "General");
   const running = settingsRow(settings, "running");
   await expect(running).toContainText("Used by 1 page: run.");
   await running.getByRole("button", { name: "Accept", exact: true }).click();

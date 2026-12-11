@@ -38,6 +38,7 @@ export const KEEP_OUT: readonly { path: string; reason: string }[] = [
   { path: "inbox", reason: WORDS },
   { path: "raw", reason: WORDS },
   { path: "tasks", reason: TASKS },
+  { path: "tags.md", reason: "tags.md is the owner's tag list: choose from it, and leave a tag that isn't on it to be held for them." },
   ...SETUP_PATHS.map((path) => ({ path, reason: SETUP })),
 ];
 

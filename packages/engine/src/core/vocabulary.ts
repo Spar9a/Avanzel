@@ -1,6 +1,7 @@
 // The tags a library allows, in its `tags.md`: the list the librarian and the owner's other agents choose from, the tags held as
 // proposals until the owner accepts them (or three pages carry them), and the ones the owner declined. The owner edits the file by
-// hand; Avanzel rewrites its items and keeps the prose. A library with no `tags.md` has no vocabulary, and tags are as they were.
+// hand; Avanzel rewrites its items and keeps the prose (`updateVocabularyText`). A library with no `tags.md` has no vocabulary, and tags
+// are as they were. Only the items above the first `##` heading are the list; the items under "Proposed" and "Declined" are Avanzel's.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +24,7 @@ export interface Vocabulary {
 
 const TITLE = "# Tags";
 const INTRO =
-  "The tags the librarian and your other agents choose from. One per line; a dash and a few words say what it means. Avanzel keeps the two sections below.";
+  "The tags the librarian and your other agents choose from, one per line above the headings; a dash and a few words say what it means. Avanzel keeps the two sections below.";
 const PROPOSED = "## Proposed";
 const PROPOSED_INTRO = `Tags an agent used that aren't on the list. Avanzel holds them until you accept them in Settings, or ${PROMOTE_AT === 3 ? "three" : PROMOTE_AT} pages carry them.`;
 const DECLINED = "## Declined";
@@ -97,11 +98,79 @@ export function readVocabulary(root: string): Vocabulary | null {
   }
 }
 
-/** Write the vocabulary as `tags.md`, replacing the file; false when it could not be written inside the library. */
+/** Write the vocabulary as `tags.md`: a file that is there keeps its prose, its items replaced; false when it could not be written inside the library. */
 export function writeVocabulary(root: string, vocabulary: Vocabulary): boolean {
-  const text = renderVocabulary(vocabulary);
-  if (lstatOrNull(join(root, VOCABULARY_FILE))) return replaceInside(root, VOCABULARY_FILE, text);
-  return createInside(root, VOCABULARY_FILE, text);
+  const path = join(root, VOCABULARY_FILE);
+  if (lstatOrNull(path)?.isFile() && realFoldersTo(root, VOCABULARY_FILE, false)) {
+    let existing: string;
+    try {
+      existing = readFileSync(path, "utf8");
+    } catch {
+      return false;
+    }
+    return replaceInside(root, VOCABULARY_FILE, updateVocabularyText(existing, vocabulary));
+  }
+  if (lstatOrNull(path)) return false; // a link, or a folder: not ours to write
+  return createInside(root, VOCABULARY_FILE, renderVocabulary(vocabulary));
+}
+
+/**
+ * `existing` (tags.md as the owner keeps it) with its items replaced by the vocabulary's and everything else kept: the prose, the order of
+ * the headings, and any section of the owner's own. The list's items go where its first item was (else at the end of the part above the
+ * first heading); the Proposed and Declined sections' items likewise, and a missing one of those is added at the end. Line ends and a
+ * byte-order mark stay as written.
+ */
+export function updateVocabularyText(existing: string, vocabulary: Vocabulary): string {
+  const bom = existing.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const crlf = existing.includes("\r\n");
+  const lines = existing.slice(bom.length).replace(/\r\n/g, "\n").split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  const items = {
+    tags: vocabulary.tags.map(({ tag, meaning }) => (meaning ? `- ${tag} — ${meaning}` : `- ${tag}`)),
+    proposed: vocabulary.proposed.map(({ tag, pages }) => (pages.length ? `- ${tag} (${pages.length}): ${pages.map((page) => `[[${stemOf(page)}]]`).join(", ")}` : `- ${tag}`)),
+    declined: vocabulary.declined.map((tag) => `- ${tag}`),
+  };
+  const out: string[] = [];
+  let section: keyof typeof items | "other" = "tags";
+  let placed = false;
+  let pending: string[] = items.tags;
+  const flush = () => {
+    if (!placed && section !== "other") {
+      // no item was in this part: the items go at its end, after one blank line
+      if (out.length && out.at(-1) !== "") out.push("");
+      out.push(...pending);
+    }
+  };
+  const seen = new Set<string>();
+  for (const line of lines) {
+    if (/^##\s/.test(line)) {
+      flush();
+      const heading = line.replace(/^##\s+/, "").trim().toLowerCase();
+      section = heading === "proposed" ? "proposed" : heading === "declined" ? "declined" : "other";
+      if (section !== "other") seen.add(section);
+      pending = section === "other" ? [] : items[section];
+      placed = false;
+      out.push(line);
+      continue;
+    }
+    if (section !== "other" && ITEM.test(line)) {
+      if (!placed) {
+        out.push(...pending);
+        placed = true;
+      }
+      continue; // the old items go, wherever they were
+    }
+    out.push(line);
+  }
+  flush();
+  for (const name of ["proposed", "declined"] as const) {
+    if (seen.has(name)) continue;
+    if (out.at(-1) !== "") out.push("");
+    out.push(name === "proposed" ? PROPOSED : DECLINED, "", name === "proposed" ? PROPOSED_INTRO : DECLINED_INTRO);
+    if (items[name].length) out.push("", ...items[name]);
+  }
+  const text = `${out.join("\n").replace(/\n{3,}/g, "\n\n")}\n`;
+  return bom + (crlf ? text.replace(/\n/g, "\r\n") : text);
 }
 
 /** Whether the vocabulary allows `tag`: on the list, or in a group that is (`project/avanzel` with `project` listed). */

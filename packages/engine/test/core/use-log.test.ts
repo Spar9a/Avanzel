@@ -18,13 +18,14 @@ describe("recordUse", () => {
         '{"at":"2026-12-11T10:00:01.000Z","agent":"claude","tool":"read_page","paths":["goals/run.md"]}\n',
     );
     expect(statSync(join(root, USE_LOG)).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(root, ".avanzel/use/.gitignore"), "utf8")).toBe("*\n");
     expect(readUseLog(root)).toHaveLength(2);
     expect(readUseLog(join(tmp(), "nowhere"))).toEqual([]);
   });
 
   it("moves a full log aside once and begins anew, and keeps a long query and a long list short", () => {
     const root = join(tmp(), "lib");
-    mkdirSync(join(root, ".avanzel"), { recursive: true });
+    mkdirSync(join(root, ".avanzel/use"), { recursive: true });
     writeFileSync(join(root, USE_LOG), "x".repeat(USE_LOG_MAX_BYTES));
     const paths = Array.from({ length: 80 }, (_, i) => `topics/t${i}.md`);
     expect(recordUse(root, { at: "2026-12-11T10:00:00.000Z", agent: "a".repeat(100), tool: "search", query: "q".repeat(500), paths })).toBe(true);
@@ -37,7 +38,7 @@ describe("recordUse", () => {
 
   it("writes nothing through a link, and says so without throwing", () => {
     const root = join(tmp(), "lib");
-    mkdirSync(join(root, ".avanzel"), { recursive: true });
+    mkdirSync(join(root, ".avanzel/use"), { recursive: true });
     const outside = join(tmp(), "outside.log");
     writeFileSync(outside, "");
     symlinkSync(outside, join(root, USE_LOG));

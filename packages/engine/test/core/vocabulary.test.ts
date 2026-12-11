@@ -10,6 +10,7 @@ import {
   readVocabulary,
   renderVocabulary,
   startingVocabulary,
+  updateVocabularyText,
   writeVocabulary,
   type Vocabulary,
 } from "../../src/core/vocabulary.ts";
@@ -19,7 +20,7 @@ const tmp = useTmp();
 
 const FILE = `# Tags
 
-The tags the librarian and your other agents choose from. One per line; a dash and a few words say what it means. Avanzel keeps the two sections below.
+The tags the librarian and your other agents choose from, one per line above the headings; a dash and a few words say what it means. Avanzel keeps the two sections below.
 
 - health — body, sleep, sport
 - project — a project, as project/<name>
@@ -106,6 +107,20 @@ describe("holdTags", () => {
     promote(vocabulary, "pr-12");
     expect(vocabulary.declined).toEqual(["work"]);
     expect(allows(vocabulary, "pr-12")).toBe(true);
+  });
+});
+
+describe("updateVocabularyText", () => {
+  it("replaces the items and keeps the owner's prose, their own sections and line ends", () => {
+    const owners = "# My tags\r\n\r\nI keep these short.\r\n\r\n- health\r\n- old\r\n\r\nMore words after the list.\r\n\r\n## Notes\r\n\r\n- not a tag\r\n\r\n## Proposed\r\n\r\n- gone (1): [[x]]\r\n";
+    const vocabulary: Vocabulary = { tags: [{ tag: "health", meaning: "" }, { tag: "work", meaning: "jobs" }], proposed: [], declined: ["old"] };
+    expect(updateVocabularyText(owners, vocabulary)).toBe(
+      "# My tags\r\n\r\nI keep these short.\r\n\r\n- health\r\n- work — jobs\r\n\r\nMore words after the list.\r\n\r\n## Notes\r\n\r\n- not a tag\r\n\r\n## Proposed\r\n\r\n" +
+        "## Declined\r\n\r\nTags you dropped: Avanzel takes them off pages and doesn't propose them again.\r\n\r\n- old\r\n",
+    );
+    // the file Avanzel writes comes back the same through the updater
+    expect(updateVocabularyText(FILE, parsed())).toBe(FILE);
+    expect(parseVocabulary(updateVocabularyText(owners, vocabulary))).toEqual(vocabulary);
   });
 });
 

@@ -11,7 +11,7 @@ import { lstatOrNull, realFoldersTo, removeInside, writeInside } from "./inside.
 // them (a capture could carry a prompt injection); Avanzel undoes any change after every run. The list of the owner's learned
 // notes, which a run that emptied it would quietly stop protecting, and a study's saved steps and proposal are Avanzel's own too.
 export const PROTECTED = [
-  "AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", ".avanzel/config.toml", ".avanzel/learned-notes.json", ".avanzel/study",
+  "AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", "tags.md", ".avanzel/config.toml", ".avanzel/learned-notes.json", ".avanzel/study",
   "opencode.json", ".mcp.json",
   ".git/config", ".git/hooks", ".agents", ".claude", ".codex", ".cursor", ".gemini", ".opencode", "tasks",
 ];

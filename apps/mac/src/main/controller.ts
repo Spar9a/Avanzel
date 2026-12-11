@@ -6446,17 +6446,30 @@ export class Controller {
     }
   }
 
-  /** What the library asks the owner, for Library's For you (`Librarian.asks`). */
+  /** What the library asks the owner, for Library's For you (`reviewAsks`), read once per change of the pages (`pagesVersion`). */
   panelForYou(): PanelAsks {
     const vault = this.vault;
     if (!vault) return { links: [], decisions: [] };
+    const today = localDate(new Date());
+    const cached = this.forYouCache;
+    if (cached && cached.root === vault.root && cached.version === this.pagesVersion && cached.today === today) return cached.asks;
+    let asks: PanelAsks = { links: [], decisions: [] };
     try {
-      return reviewAsks(vault.root, localDate(new Date()));
+      let excluded: string[] = [];
+      try {
+        excluded = loadSettings(vault.root).excludedFolders;
+      } catch {
+        excluded = [];
+      }
+      asks = reviewAsks(vault.root, today, excluded);
     } catch (error) {
       console.warn("panel for you", error);
-      return { links: [], decisions: [] };
     }
+    this.forYouCache = { root: vault.root, version: this.pagesVersion, today, asks };
+    return asks;
   }
+
+  private forYouCache: { root: string; version: number; today: string; asks: PanelAsks } | null = null;
 
   /** Library's For you: a suggested link taken (`yes`) or turned down (`no`), or a decision confirmed or turned down; one commit each. */
   async answerAsk(action: string): Promise<void> {
@@ -6474,7 +6487,8 @@ export class Controller {
         await this.enqueue(async () => (await this.librarianFor(vault)).decide(rel, status));
       }
     } catch (error) {
-      console.warn("for you", error);
+      // The refusal, in the engine's words: what didn't happen and why; the question stays until the pages are read again.
+      this.notify("That couldn't be changed", error instanceof Error ? error.message : String(error));
     }
     this.shelvesChanged(); // the pages and the asks are read again
   }

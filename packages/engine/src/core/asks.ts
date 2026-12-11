@@ -8,7 +8,7 @@ import { linkIndex } from "./backlinks.ts";
 import { frontmatterFields, splitFrontmatter } from "./frontmatter.ts";
 import { lstatOrNull, realFoldersTo, writeInside } from "./inside.ts";
 import { logBullets, markdownFiles } from "./pages.ts";
-import { readProjectPage, type ProjectPage } from "./projects.ts";
+import { readProjectPage, safeLabel, underExcluded, type ProjectPage } from "./projects.ts";
 import { aliasesIn, key, plainFile, plainText, stemOf, topFolder } from "./rename-person.ts";
 import { SPECIAL_DIRS } from "./shelves.ts";
 
@@ -85,13 +85,14 @@ export function recordLinkAnswer(root: string, a: string, b: string, answer: "ye
 interface Read {
   page: ProjectPage;
   captures: Set<string>;
-  names: string[];
+  /** The page's title and aliases as whole-word patterns, compiled once. */
+  names: RegExp[];
   body: string;
 }
 
-/** The pages of the library as the asks read them. */
-function readAll(root: string): Read[] {
-  const rels = markdownFiles(root).filter((rel) => isShelfPage(rel) && plainFile(root, rel));
+/** The pages of the library as the asks read them, the owner's excluded folders left out. */
+function readAll(root: string, excluded: readonly string[]): Read[] {
+  const rels = markdownFiles(root).filter((rel) => isShelfPage(rel) && !underExcluded(rel, excluded) && plainFile(root, rel));
   const stems = new Map<string, string[]>();
   for (const rel of rels) stems.set(key(stemOf(rel)), [...(stems.get(key(stemOf(rel))) ?? []), rel]);
   const pages: Read[] = [];
@@ -107,7 +108,10 @@ function readAll(root: string): Read[] {
     const fields = frontmatterFields(frontmatter);
     const captures = new Set(logBullets(text).map((bullet) => bullet.captureId).filter((id): id is string => id !== null));
     for (const match of (fields.get("sources") ?? "").matchAll(/\[\[([^\]|#]+)/g)) captures.add(match[1]!.trim());
-    const names = [page.title, ...aliasesIn(frontmatter.split("\n"))].map((name) => name.trim()).filter((name) => [...name].length >= MIN_NAME);
+    const names = [page.title, ...aliasesIn(frontmatter.split("\n"))]
+      .map((name) => name.trim())
+      .filter((name) => [...name].length >= MIN_NAME)
+      .map(namePattern);
     pages.push({ page, captures, names, body: body.toLowerCase() });
   }
   return pages;
@@ -120,19 +124,19 @@ function daysBefore(today: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Whether `text` (lower case) says `name` as a whole word. */
-function names(text: string, name: string): boolean {
+/** `name` as a whole word in lower-case text. */
+function namePattern(name: string): RegExp {
   const escaped = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(text);
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u");
 }
 
 /**
- * The strongest unlinked pairs among the pages changed in the last two weeks and the rest of the library, each with its reasons, at
- * most MOST_SUGGESTIONS; pairs linked either way, answered already, or of one page with its own project page are left out. Then the
+ * The strongest unlinked pairs among the pages changed in the last two weeks and the rest of the library (the owner's excluded folders
+ * left out), each with its reasons, at most MOST_SUGGESTIONS; pairs linked either way or answered already are left out. Then the
  * decisions still proposed, oldest first.
  */
-export function reviewAsks(root: string, today: string): ReviewAsks {
-  const all = readAll(root);
+export function reviewAsks(root: string, today: string, excluded: readonly string[] = []): ReviewAsks {
+  const all = readAll(root, excluded);
   const links = linkIndex(root);
   const answers = readAnswers(root);
   const since = daysBefore(today, RECENT_DAYS);
@@ -147,7 +151,7 @@ export function reviewAsks(root: string, today: string): ReviewAsks {
       if (seen.has(pair) || answers.links[pair] !== undefined || linked(one.page.path, other.page.path)) continue;
       const reasons: LinkReason[] = [];
       if ([...one.captures].some((id) => other.captures.has(id))) reasons.push("same capture");
-      if (one.names.some((name) => names(other.body, name)) || other.names.some((name) => names(one.body, name))) reasons.push("one names the other");
+      if (one.names.some((name) => name.test(other.body)) || other.names.some((name) => name.test(one.body))) reasons.push("one names the other");
       const projects = (page: ProjectPage) => page.projects.map((name) => key(name.slice(name.lastIndexOf("/") + 1)));
       if (projects(one.page).some((project) => projects(other.page).includes(project))) reasons.push("same project");
       if (one.page.repo !== null && one.page.repo === other.page.repo) reasons.push("same repo");
@@ -181,7 +185,8 @@ export function reasonsLine(reasons: readonly LinkReason[]): string {
  */
 export function withRelatedLink(text: string, stem: string, title: string | null): string {
   const plain = plainText(text);
-  const line = title && title !== stem ? `- [[${stem}|${title}]]` : `- [[${stem}]]`;
+  const label = title ? safeLabel(title) : "";
+  const line = label && label !== stem ? `- [[${stem}|${label}]]` : `- [[${stem}]]`;
   const lines = plain.text.split("\n");
   const at = lines.findIndex((candidate) => /^##[ \t]+Related[ \t]*$/i.test(candidate));
   if (at === -1) {

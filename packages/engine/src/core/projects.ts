@@ -9,8 +9,8 @@ import { linkIndex } from "./backlinks.ts";
 import { flowItems, frontmatterFields, splitFrontmatter } from "./frontmatter.ts";
 import { lstatOrNull, realFoldersTo, replaceInside } from "./inside.ts";
 import { markdownFiles } from "./pages.ts";
-import { aliasesIn, key, outsideCode, plainFile, plainText, stemOf, topFolder, WIKILINK } from "./rename-person.ts";
-import { SPECIAL_DIRS } from "./shelves.ts";
+import { aliasesIn, fieldLines, key, listItems, outsideCode, plainFile, plainText, stemOf, topFolder, WIKILINK } from "./rename-person.ts";
+import { folderKey, SPECIAL_DIRS } from "./shelves.ts";
 
 export const PROJECT_SECTION_START = "<!-- avanzel:project -->";
 export const PROJECT_SECTION_END = "<!-- /avanzel:project -->";
@@ -54,17 +54,32 @@ export interface ProjectContext {
 }
 
 const isShelfPage = (rel: string): boolean => rel.toLowerCase().endsWith(".md") && rel.includes("/") && !SPECIAL_DIRS.includes(topFolder(rel));
-const PULL_REQUEST = /\b(?:PR|MR)\s*#?\d+\b|(?<![\w/])#\d{1,6}\b|(?<![\w/])!\d{1,6}\b|https?:\/\/[^\s)]+\/(?:pull|merge_requests)\/\d+/g;
+const PULL_REQUEST = /\b(?:PR|MR)\s*#?\d+\b|(?<![\w/])#\d{1,5}\b|(?<![\w/])!\d{1,6}\b|https?:\/\/[^\s)]+\/(?:pull|merge_requests)\/\d+/g;
+
+/** Words written into a generated section or a link's label, made unable to end or start a link, a cell, a heading or a marker. */
+export function safeLabel(text: string): string {
+  return [...text.replace(/<!--|-->/g, " ").replace(/[[\]|#\r\n`]/g, " ").replace(/\s+/g, " ").trim()].slice(0, 120).join("");
+}
+
+/** Whether `rel` is under one of the folders the owner left out (`Settings.excludedFolders`). */
+export function underExcluded(rel: string, excluded: readonly string[]): boolean {
+  const top = folderKey(topFolder(rel));
+  return excluded.some((folder) => folderKey(folder.replace(/\/+$/, "")) === top);
+}
 
 /** The library's pages as projects need them, read once. */
 export class ProjectIndex {
   readonly pages: ProjectPage[] = [];
   readonly #byStem = new Map<string, ProjectPage[]>();
   readonly #byName = new Map<string, ProjectPage[]>();
-  readonly #linkedTo: ReturnType<typeof linkIndex>;
+  readonly #root: string;
+  #linkedTo: ReturnType<typeof linkIndex> | null = null;
 
-  constructor(root: string) {
-    const rels = markdownFiles(root).filter((rel) => isShelfPage(rel) && plainFile(root, rel));
+  /** `excluded`: the folders the owner left out, whose pages are neither projects nor members. */
+  constructor(root: string, options: { excluded?: readonly string[] } = {}) {
+    this.#root = root;
+    const excluded = options.excluded ?? [];
+    const rels = markdownFiles(root).filter((rel) => isShelfPage(rel) && !underExcluded(rel, excluded) && plainFile(root, rel));
     const stems = new Map<string, string[]>();
     for (const rel of rels) stems.set(key(stemOf(rel)), [...(stems.get(key(stemOf(rel))) ?? []), rel]);
     for (const rel of rels) {
@@ -82,7 +97,12 @@ export class ProjectIndex {
         this.#byName.set(key(name), [...(this.#byName.get(key(name)) ?? []), page]);
       }
     }
-    this.#linkedTo = linkIndex(root);
+  }
+
+  /** The library's links, read the first time a project's members are asked for. */
+  get #links(): ReturnType<typeof linkIndex> {
+    this.#linkedTo ??= linkIndex(this.#root);
+    return this.#linkedTo;
   }
 
   /** The project pages: on a projects folder, or `kind: project`. */
@@ -104,7 +124,7 @@ export class ProjectIndex {
   members(project: ProjectPage): ProjectPage[] {
     const stem = key(stemOf(project.path));
     const named = this.pages.filter((page) => page.path !== project.path && page.projects.some((name) => key(name.slice(name.lastIndexOf("/") + 1)) === stem));
-    const linked = this.#linkedTo.backlinksOf(project.path).map((link) => link.path);
+    const linked = this.#links.backlinksOf(project.path).map((link) => link.path);
     const byLink = this.pages.filter((page) => linked.includes(page.path) && !named.includes(page) && page.path !== project.path && ["people", "meetings"].includes(key(topFolder(page.path))));
     return [...named, ...byLink];
   }
@@ -148,12 +168,12 @@ export class ProjectIndex {
       .sort((a, b) => b.shared.length - a.shared.length || (a.path < b.path ? -1 : 1));
     return {
       project: { path: project.path, title: project.title, status: project.status, summary: project.summary },
-      decisions: decisions.map(({ path, title, status, updated }) => ({ path, title, status, updated })),
-      calls: calls.map(({ path, title, updated, openTodos }) => ({ path, title, updated, open_todos: openTodos.slice(0, MOST_TODOS) })),
-      people: [...people.values()].sort((a, b) => (a.title < b.title ? -1 : 1)).map(({ path, title }) => ({ path, title })),
-      work: work.map(({ path, title, status, updated }) => ({ path, title, status, updated })),
-      pull_requests: pullRequests,
-      neighbours,
+      decisions: decisions.slice(0, MOST_LISTED).map(({ path, title, status, updated }) => ({ path, title, status, updated })),
+      calls: calls.slice(0, MOST_LISTED).map(({ path, title, updated, openTodos }) => ({ path, title, updated, open_todos: openTodos.slice(0, MOST_TODOS) })),
+      people: [...people.values()].sort((a, b) => (a.title < b.title ? -1 : 1)).slice(0, MOST_LISTED).map(({ path, title }) => ({ path, title })),
+      work: work.slice(0, MOST_LISTED).map(({ path, title, status, updated }) => ({ path, title, status, updated })),
+      pull_requests: pullRequests.slice(0, MOST_LISTED),
+      neighbours: neighbours.slice(0, MOST_LISTED),
       changed_elsewhere_this_week: changedElsewhere.map(({ path, title, updated }) => ({ path, title, updated })),
     };
   }
@@ -183,7 +203,8 @@ export function readProjectPage(rel: string, text: string, stems: ReadonlyMap<st
   const fields = frontmatterFields(frontmatter);
   const lines = frontmatter.split("\n");
   const projectField = fields.get("project") ?? "";
-  const projects = projectField ? flowItems(projectField).map((name) => name.replace(/^\[\[|\]\]$/g, "").trim()).filter(Boolean) : blockList(lines, "project");
+  const rawProjects = projectField ? (projectField.trim().startsWith("[[") ? [projectField] : flowItems(projectField)) : blockList(lines, "project");
+  const projects = rawProjects.map(projectName).filter(Boolean);
   const heading = /^#[ \t]+(.+?)[ \t]*$/m.exec(body)?.[1]?.trim();
   const title = fields.get("title") || heading || stemOf(rel);
   const links = new Set<string>();
@@ -207,7 +228,7 @@ export function readProjectPage(rel: string, text: string, stems: ReadonlyMap<st
     kind: fields.get("kind") || null,
     status: fields.get("status") || null,
     updated: fields.get("updated") || null,
-    tags: flowItems(fields.get("tags") ?? ""),
+    tags: tagsIn(lines),
     projects,
     repo: fields.get("repo") || null,
     openTodos,
@@ -215,6 +236,21 @@ export function readProjectPage(rel: string, text: string, stems: ReadonlyMap<st
     links: [...links],
     summary: firstParagraph(body),
   };
+}
+
+/** A project as named in `project:`, as the file name it means: `[[projects/avanzel|Avanzel]]`, `"avanzel"`, `avanzel.md` → `avanzel`. */
+function projectName(raw: string): string {
+  const inner = raw.trim().replace(/^["']|["']$/g, "").replace(/^\[\[|\]\]$/g, "").split("|")[0]!.split("#")[0]!.trim();
+  return inner.slice(inner.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+}
+
+/** The page's tags, from a flow list or a block list. */
+function tagsIn(lines: readonly string[]): string[] {
+  const at = fieldLines(lines, "tags");
+  if (at === null) return [];
+  const [start, end] = at;
+  if (end === start + 1) return listItems(lines[start]!.replace(/^tags:\s*/, ""));
+  return lines.slice(start + 1, end).map((line) => listItems(line.replace(/^\s*-\s*/, "")).join("")).filter(Boolean);
 }
 
 /** A block list field's items (`project:` then `- a` lines). */
@@ -242,7 +278,11 @@ function escapeRegExp(text: string): string {
 
 /** The generated section's text for a project, from its context. */
 export function projectSection(context: ProjectContext): string {
-  const link = (path: string, title: string) => (title && title !== stemOf(path) ? `[[${stemOf(path)}|${title}]]` : `[[${stemOf(path)}]]`);
+  const link = (path: string, title: string) => {
+    const label = safeLabel(title);
+    return label && label !== stemOf(path) ? `[[${stemOf(path)}|${label}]]` : `[[${stemOf(path)}]]`;
+  };
+  const word = (text: string | null) => (text ? ` (${safeLabel(text)})` : "");
   const lines: string[] = [PROJECT_SECTION_START, SECTION_HEADING, ""];
   const list = (heading: string, items: string[]) => {
     if (items.length === 0) return;
@@ -250,7 +290,7 @@ export function projectSection(context: ProjectContext): string {
   };
   list(
     "Decisions",
-    context.decisions.map(({ path, title, status }) => `${link(path, title)}${status ? ` (${status})` : ""}`),
+    context.decisions.map(({ path, title, status }) => `${link(path, title)}${word(status)}`),
   );
   list(
     "Calls with open to-dos",
@@ -262,9 +302,11 @@ export function projectSection(context: ProjectContext): string {
   );
   list(
     "Work",
-    context.work.map(({ path, title, status }) => `${link(path, title)}${status ? ` (${status})` : ""}`),
+    context.work.map(({ path, title, status }) => `${link(path, title)}${word(status)}`),
   );
-  if (context.pull_requests.length) list("Pull requests", context.pull_requests);
+  // A pull request keeps its `#`: only what could end the list item or the section goes.
+  const plainItem = (text: string) => text.replace(/<!--|-->/g, " ").replace(/[[\]|\r\n`]/g, " ").replace(/\s+/g, " ").trim();
+  if (context.pull_requests.length) list("Pull requests", context.pull_requests.map(plainItem).filter(Boolean));
   if (lines.length === 3) lines.push("Nothing yet: pages that say `project: " + stemOf(context.project.path) + "` are listed here.", "");
   lines.push(PROJECT_SECTION_END);
   return lines.join("\n");
@@ -296,8 +338,8 @@ export function withProjectSection(text: string, section: string): string {
  * Rewrite every project page's generated section from the library as it is, as of `today`. Only a section that changed is written. The
  * paths written are returned. Nothing else on a page changes, not even `updated`: a generated list is not a change of the owner's.
  */
-export function refreshProjectPages(root: string, today: string): string[] {
-  const index = new ProjectIndex(root);
+export function refreshProjectPages(root: string, today: string, excluded: readonly string[] = []): string[] {
+  const index = new ProjectIndex(root, { excluded });
   const written: string[] = [];
   for (const project of index.projects()) {
     if (!plainFile(root, project.path) || !realFoldersTo(root, project.path, false) || lstatOrNull(join(root, project.path)) === null) continue;

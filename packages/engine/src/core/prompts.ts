@@ -227,7 +227,7 @@ const MAX_PROJECTS_SHOWN = 60;
 function projectsNote(projects: readonly { stem: string; title: string }[]): string {
   if (projects.length === 0) return "";
   const shown = projects.slice(0, MAX_PROJECTS_SHOWN).map(({ stem, title }) => {
-    const file = stem.replace(/[^\p{L}\p{N}/_-]/gu, "");
+    const file = stem.replace(/[^\p{L}\p{N}/_. -]/gu, "").trim();
     const name = plainLine(title).replace(/[`"“”„«»]/g, "'").slice(0, 60);
     return name && name.toLowerCase() !== file.toLowerCase() ? `${file} (${name})` : file;
   });
@@ -247,7 +247,7 @@ const MAX_VOCABULARY_SHOWN = 200;
  */
 function vocabularyNote(vocabulary: readonly string[] | null): string {
   if (vocabulary === null) return "";
-  const tags = vocabulary.map((tag) => tag.replace(/[^\p{L}\p{N}/_-]/gu, "")).filter(Boolean);
+  const tags = vocabulary.map((tag) => tag.replace(/[^\p{L}\p{N}/_.-]/gu, "")).filter(Boolean);
   const shown = tags.slice(0, MAX_VOCABULARY_SHOWN);
   const more = tags.length - shown.length;
   const list = tags.length === 0 ? "it is empty, so far" : `${shown.join(", ")}${more > 0 ? `, and ${more} more in tags.md` : ""}`;

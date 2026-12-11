@@ -34,10 +34,10 @@ test("Library asks about an unlinked pair and a proposed decision; Link, Not the
   expect(read(library, "goals/run.md")).toContain("\n## Related\n- [[knee-pain|Knee pain]]\n");
   await expect(pair).toHaveCount(0);
 
-  const other = question("Link Cars and Bikes?");
+  const other = question("Link Bikes and Cars?");
   await expect(other).toContainText("They name the same repository.");
   await other.getByRole("button", { name: "Not these", exact: true }).click();
-  await expect.poll(() => lastCommit(library), { timeout: 30_000 }).toBe("avanzel: not cars and bikes");
+  await expect.poll(() => lastCommit(library), { timeout: 30_000 }).toBe("avanzel: not bikes and cars");
   expect(existsSync(path.join(library, ".avanzel", "answers.json"))).toBe(true);
   expect(JSON.parse(read(library, ".avanzel/answers.json")).links["topics/bikes.md|topics/cars.md"]).toBe("no");
   await expect(other).toHaveCount(0);

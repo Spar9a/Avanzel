@@ -377,7 +377,7 @@ export function leavesThisMacLine(voice: SettingsSnapshot["voice"], agentAccess 
 
 /** Settings → Agents' "Your other agents": what letting them in does. */
 export const OTHER_AGENTS_NOTE =
-  "Claude Code, Codex, Cursor and others can look things up in your library and leave notes for the librarian. What they search and read is noted in your library's .avanzel/use.log, on this Mac only.";
+  "Claude Code, Codex, Cursor and others can look things up in your library and leave notes for the librarian. What they search and read is noted in your library's .avanzel/use folder, on this Mac only.";
 
 /** Under the switch "Let your other agents use this library": what they can do, and what they can't. */
 export const OTHER_AGENTS_SWITCH =

@@ -461,7 +461,7 @@ export class Librarian {
       await this.#commitOwnerChanges(`evening review ${localDate(now)}`);
       const commits = outcomes.flatMap((outcome) => (outcome.commit ? [outcome.commit] : []));
       const digestPath = this.#newReportPath(`${localDate(now)}-evening`);
-      const asks = safeAsks(this.vault.root, localDate(now));
+      const asks = safeAsks(this.vault.root, localDate(now), this.settings.excludedFolders);
       if (!createInside(this.vault.root, this.vault.relativePath(digestPath), digest(outcomes, now, asks))) {
         return { outcomes, digestPath: null, commits }; // reviews/ is a symlink: no digest, rather than one written elsewhere
       }
@@ -627,7 +627,7 @@ export class Librarian {
 
   /** What the library asks the owner now (`reviewAsks`): the strongest unlinked pairs and the decisions still proposed. */
   asks(): ReviewAsks {
-    return safeAsks(this.vault.root, localDate(this.clock()));
+    return safeAsks(this.vault.root, localDate(this.clock()), this.settings.excludedFolders);
   }
 
   /**
@@ -637,8 +637,9 @@ export class Librarian {
   async answerLink(a: string, b: string, answer: "yes" | "no"): Promise<{ commit: string | null }> {
     const root = this.vault.root;
     return this.vault.withLock(async () => {
+      if (a === b) throw new AvanzelError("A page can't be linked to itself, so nothing changed.");
       for (const rel of [a, b]) {
-        if (!isShelfPage(rel) || !lstatOrNull(join(root, rel))?.isFile() || !realFoldersTo(root, rel, false)) {
+        if (!plainPagePath(rel) || !lstatOrNull(join(root, rel))?.isFile() || !realFoldersTo(root, rel, false)) {
           throw new AvanzelError(`${rel} isn't a page of the library any more, so nothing changed.`);
         }
       }
@@ -652,7 +653,7 @@ export class Librarian {
         const linked = withDates(withRelatedLink(text, stem(b), pageMeta(other).title), today);
         if (linked !== text) replaceInside(root, a, linked);
       }
-      if (!recordLinkAnswer(root, a, b, answer)) throw new AvanzelError("The answer couldn't be kept inside the library, so nothing changed.");
+      if (!recordLinkAnswer(root, a, b, answer)) throw new AvanzelError("The answer couldn't be kept in .avanzel/answers.json inside the library, so this pair may be asked about again.");
       const commit = await this.#commit(`avanzel: ${what}`);
       return { commit };
     });
@@ -662,7 +663,7 @@ export class Librarian {
   async decide(rel: string, status: "decided" | "rejected"): Promise<{ commit: string | null }> {
     const root = this.vault.root;
     return this.vault.withLock(async () => {
-      if (!isShelfPage(rel) || !lstatOrNull(join(root, rel))?.isFile() || !realFoldersTo(root, rel, false)) {
+      if (!plainPagePath(rel) || !lstatOrNull(join(root, rel))?.isFile() || !realFoldersTo(root, rel, false)) {
         throw new AvanzelError(`${rel} isn't a page of the library any more, so nothing changed.`);
       }
       const text = readFileSync(join(root, rel), "utf8");
@@ -712,7 +713,7 @@ export class Librarian {
           }
         }
       }
-      if (!writeVocabulary(root, vocabulary)) throw new AvanzelError(`${VOCABULARY_FILE} couldn't be written inside the library, so nothing changed.`);
+      if (!writeVocabulary(root, vocabulary)) throw new AvanzelError(`${VOCABULARY_FILE} couldn't be written inside the library.`);
       const commit = await this.#commit(`avanzel: ${what}`);
       return { commit, vocabulary };
     });
@@ -1025,7 +1026,7 @@ export class Librarian {
       found,
       excluded: this.settings.excludedFolders,
       vocabulary: readVocabulary(root)?.tags.map((entry) => entry.tag) ?? null,
-      projects: new ProjectIndex(root).projects().map((page) => ({ stem: stem(page.path), title: page.title })),
+      projects: new ProjectIndex(root, { excluded: this.settings.excludedFolders }).projects().map((page) => ({ stem: stem(page.path), title: page.title })),
     });
     const logBefore = this.vault.logSize();
     // Only a caller that asked for the steps is told them: Claude Code's come from its own events, and other agents'
@@ -1060,8 +1061,14 @@ export class Librarian {
       this.vault.appendLog("file", `[[${captureId}]] → ${pages.pages.map(wikilink).join(", ")}`, now);
     }
     this.#rememberAvanzelPages(pages.created);
-    // The project pages' generated lists, from the library as the run left it: part of the filing's commit.
-    const projectPages = refreshProjectPages(root, localDate(now));
+    // The project pages' generated lists, from the library as the run left it: part of the filing's commit. A list that can't be written
+    // never fails a filing.
+    let projectPages: string[] = [];
+    try {
+      projectPages = refreshProjectPages(root, localDate(now), this.settings.excludedFolders);
+    } catch {
+      projectPages = [];
+    }
     const all = new Changes(pages.created, [...new Set([...pages.modified, ...projectPages.filter((rel) => !pages.created.includes(rel))])].sort(), pages.deleted);
     const archivedTo = this.vault.archive(path, now);
     const commit = await this.#commit(`avanzel: file ${captureId}`);
@@ -1789,12 +1796,18 @@ function inWords(count: number): string {
 }
 
 /** The asks for the review; none when they can't be read (a check must never fail a review). */
-function safeAsks(root: string, today: string): ReviewAsks {
+function safeAsks(root: string, today: string, excluded: readonly string[]): ReviewAsks {
   try {
-    return reviewAsks(root, today);
+    return reviewAsks(root, today, excluded);
   } catch {
     return { links: [], decisions: [] };
   }
+}
+
+/** A library-relative page path as the panel may send one: a shelf page, with no empty, dot or parent part and no backslash. */
+function plainPagePath(rel: string): boolean {
+  const parts = rel.split("/");
+  return isShelfPage(rel) && !rel.includes("\\") && parts.every((part) => part !== "" && !part.startsWith("."));
 }
 
 function digest(outcomes: readonly FileOutcome[], now: Date, asks: ReviewAsks = { links: [], decisions: [] }): string {
@@ -1850,7 +1863,7 @@ function digest(outcomes: readonly FileOutcome[], now: Date, asks: ReviewAsks = 
   }
   if (asks.links.length || asks.decisions.length) {
     lines.push("", "## For you", "", "Answer these in Avanzel's Library.", "");
-    for (const { a, b, reasons } of asks.links) lines.push(`- Link ${wikilink(a.path)} and ${wikilink(b.path)}? ${reasonsLine(reasons)}.`);
+    for (const { a, b, reasons } of asks.links) lines.push(`- Link ${wikilink(a.path)} and ${wikilink(b.path)}? ${capitalised(reasonsLine(reasons))}.`);
     for (const { path, since } of asks.decisions) lines.push(`- Confirm the decision ${wikilink(path)}? Proposed${since ? ` since ${since}` : ""}.`);
   }
   return `${lines.join("\n")}\n`;

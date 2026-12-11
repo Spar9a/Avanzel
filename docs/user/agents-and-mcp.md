@@ -49,6 +49,13 @@ filing, by the library's rules. Agents can't:
 An agent that Avanzel itself runs, for filing or for Ask, can't leave notes even if it reaches the
 server, so the librarian never files notes it wrote itself.
 
+## What they look up
+
+Each `search`, `read_page` and `project_context` call appends one line to `.avanzel/use/log.jsonl` in your
+library: when, which agent, the words searched or the page opened, and the pages found. Never a page's
+words. The folder's own `.gitignore` keeps it out of git, so it stays on this Mac; it is capped at 10 MB,
+one older file kept. Later, tags and links that get used can be told from the ones that don't.
+
 ## How their notes are filed
 
 A note from an agent is a capture in `inbox/` like any other, marked `source: agent` with the name the

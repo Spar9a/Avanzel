@@ -228,9 +228,7 @@ describe("checkPages", () => {
     expect(read(root, "goals/run-a-marathon.md")).toContain("tags: [health, running, money]\n");
     expect(read(root, "people/mark-smith.md")).toContain("tags: [work, money]\n");
     expect(read(root, "tags.md")).toBe(
-      "# Tags\n\nThe tags the librarian and your other agents choose from. One per line; a dash and a few words say what it means. Avanzel keeps the two sections below.\n\n" +
-        "- health\n- work\n- project\n- money\n\n## Proposed\n\nTags an agent used that aren't on the list. Avanzel holds them until you accept them in Settings, or three pages carry them.\n\n" +
-        "- dates (1): [[budget]]\n\n## Declined\n\nTags you dropped: Avanzel takes them off pages and doesn't propose them again.\n\n- pr-12\n",
+      "# Tags\n\n- health\n- work\n- project\n- money\n\n## Proposed\n\n- dates (1): [[budget]]\n\n## Declined\n\n- pr-12\n",
     );
   });
 

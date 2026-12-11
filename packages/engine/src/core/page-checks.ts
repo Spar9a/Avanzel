@@ -27,7 +27,7 @@ import {
 } from "./rename-person.ts";
 import { SPECIAL_DIRS } from "./shelves.ts";
 import { slugify } from "./vault.ts";
-import { holdTags, readVocabulary, renderVocabulary, VOCABULARY_FILE, type Held } from "./vocabulary.ts";
+import { holdTags, readVocabulary, updateVocabularyText, VOCABULARY_FILE, type Held } from "./vocabulary.ts";
 
 /** The most tags a page keeps. */
 export const MAX_PAGE_TAGS = 4;
@@ -450,7 +450,6 @@ export function checkPages(root: string, options: PageCheckOptions): Checked {
       }
     }
     const vocabulary = readVocabulary(root);
-    const vocabularyBefore = vocabulary === null ? null : renderVocabulary(vocabulary);
     const promotedTo = new Map<string, string[]>(); // a promoted tag → the other pages it goes back on, by file name
     for (const page of [...new Set(now.values())].filter(checkable)) {
       const before = read(page);
@@ -490,9 +489,10 @@ export function checkPages(root: string, options: PageCheckOptions): Checked {
       }
       checks.tagsPromoted.push({ tag, pages: tagged });
     }
-    if (vocabulary !== null && vocabularyBefore !== null) {
-      const rendered = renderVocabulary(vocabulary);
-      if (rendered !== vocabularyBefore && plainFile(root, VOCABULARY_FILE)) journal.write(VOCABULARY_FILE, read(VOCABULARY_FILE), rendered);
+    if (vocabulary !== null && plainFile(root, VOCABULARY_FILE)) {
+      const current = read(VOCABULARY_FILE);
+      const next = updateVocabularyText(current, vocabulary);
+      if (next !== current) journal.write(VOCABULARY_FILE, current, next);
     }
   } catch {
     journal.rollBack();
