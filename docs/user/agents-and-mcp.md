@@ -9,13 +9,18 @@ It is off until you turn it on.
 
 ## What they can do
 
-An agent connected to Avanzel has five tools:
+An agent connected to Avanzel has six tools:
 
 - `search`: finds pages by words, a tag or a shelf, each hit with `linked_from`, how many pages link to
   it. It can include captures too.
 - `read_page`: reads one page, or one section of it, and ends with the pages that link to it ("Linked
   from: goals/run.md (Run a marathon)").
-- `library_overview`: the shelves, the tags the library uses most, and the start of `index.md`.
+- `library_overview`: the shelves, the projects, the tag list, the tags the library uses most, and the
+  start of `index.md`.
+- `project_context`: everything the library says about one project (see "Projects" in the library
+  guide): its state, the decisions in force and the proposed ones, its calls with their open to-dos, its
+  people, its other pages, the pull requests named, neighbouring projects and what changed elsewhere this
+  week. For a coding agent starting work on that project.
 - `recent_changes`: the last lines of `log.md`.
 - `remember`: leaves a note in your inbox, with tags, a suggested title and shelf, and the pages it
   relates to.

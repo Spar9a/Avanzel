@@ -168,3 +168,16 @@ page below the group, and a group is allowed on the tag list by its first part.
 A scheduled review runs its agent with file tools only: it reads and writes the library and nothing else,
 and cannot run a script. The `tools:` line in a review's file is kept for later and does nothing today. To
 run a script of your own after filing, schedule it outside Avanzel, on the library's folder.
+
+## Projects
+
+A project is a page of its own: make a `projects` shelf in Settings and put one page per project on it,
+or mark any page `kind: project`. Pages about a project say so in their front matter, `project: <file
+name>` (the librarian writes it when a capture names a project, and your other agents can too), and the
+project's page gets a section Avanzel keeps up to date after each filing, between `<!-- avanzel:project
+-->` markers: its decisions (in force first), its calls with open to-dos, its people, its other pages and
+the pull requests named. Write anything you like around that section; nothing inside it survives the
+next filing.
+
+A decision is a page with `kind: decision`. Its `status` is `proposed` until you confirm it (`decided`)
+or turn it down (`rejected`); `project_context` returns the decided ones as in force.

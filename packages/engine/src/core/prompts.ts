@@ -59,6 +59,8 @@ export interface FilePromptOptions {
   excluded?: readonly string[];
   /** The library's tag list (`tags.md`), the tags agents choose from; null when the library has none. */
   vocabulary?: readonly string[] | null;
+  /** The library's project pages, by file name and title: a page about one of them says so in `project:`. */
+  projects?: readonly { stem: string; title: string }[];
 }
 
 /** A shelf as the filing prompt lists it. A turned-down shelf has no definition. */
@@ -219,6 +221,24 @@ function learnedShelvesNote(shelves: readonly ShelfNote[]): string {
   );
 }
 
+const MAX_PROJECTS_SHOWN = 60;
+
+/** The library's projects, so a page about one says `project: <file name>` in its front matter; "" without any. */
+function projectsNote(projects: readonly { stem: string; title: string }[]): string {
+  if (projects.length === 0) return "";
+  const shown = projects.slice(0, MAX_PROJECTS_SHOWN).map(({ stem, title }) => {
+    const file = stem.replace(/[^\p{L}\p{N}/_-]/gu, "");
+    const name = plainLine(title).replace(/[`"“”„«»]/g, "'").slice(0, 60);
+    return name && name.toLowerCase() !== file.toLowerCase() ? `${file} (${name})` : file;
+  });
+  const more = projects.length - shown.length;
+  return (
+    `Projects: when a capture is about one of the library's projects, put \`project: <file name>\` in the front matter of each page ` +
+    `you file it onto (a decision, a meeting, an idea), so the project's page lists it. The projects: ${shown.join(", ")}` +
+    `${more > 0 ? `, and ${more} more` : ""}. Never make a project page yourself; the owner does.`
+  );
+}
+
 const MAX_VOCABULARY_SHOWN = 200;
 
 /**
@@ -337,6 +357,7 @@ export function filePrompt(
     found = [],
     excluded = [],
     vocabulary = null,
+    projects = [],
   }: FilePromptOptions = {},
 ): string {
   const notes: string[] = [];
@@ -367,6 +388,8 @@ export function filePrompt(
   if (styled) notes.push(styled);
   const listed = vocabularyNote(vocabulary);
   if (listed) notes.push(listed);
+  const named = projectsNote(projects);
+  if (named) notes.push(named);
   const foundNotes = foundNote(found);
   if (foundNotes) notes.push(foundNotes);
   const standing = instructions?.trim();

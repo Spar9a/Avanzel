@@ -11,11 +11,12 @@ import { NOW, useTmp, write } from "../core/helpers.ts";
 
 const tmp = useTmp();
 const NO_LIBRARY = "Avanzel has no library open. The owner can choose one in Avanzel → Settings → Library.";
-const TOOLS = ["library_overview", "read_page", "recent_changes", "remember", "search"];
+const TOOLS = ["library_overview", "project_context", "read_page", "recent_changes", "remember", "search"];
 const ARGS: Record<string, Record<string, unknown>> = {
   search: { query: "pnpm" },
   read_page: { path: "memories/pnpm.md" },
   library_overview: {},
+  project_context: { project: "shop" },
   recent_changes: {},
   remember: { text: "The owner prefers pnpm over npm." },
 };
@@ -69,7 +70,7 @@ function inboxNames(root: string): string[] {
 }
 
 describe("the tool list", () => {
-  it("has exactly the five tools, the read ones marked read-only, under 4,000 characters", async () => {
+  it("has exactly the six tools, the read ones marked read-only, under 4,600 characters", async () => {
     const { client } = await connect({ root: await library() });
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual(TOOLS);
@@ -80,7 +81,7 @@ describe("the tool list", () => {
         expect(tool.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       }
     }
-    expect(JSON.stringify(tools).length).toBeLessThan(4_000);
+    expect(JSON.stringify(tools).length).toBeLessThan(4_600);
   });
 });
 
@@ -253,6 +254,23 @@ describe("read_page", () => {
       text: "No section “Plans” in this capture. Call read_page without section to read it whole.",
       isError: true,
     });
+  });
+});
+
+describe("project_context", () => {
+  it("gives a project's context by name, lists the projects in library_overview, and refuses a name it doesn't know", async () => {
+    const root = await library();
+    write(root, "projects/shop.md", "---\ntitle: Web shop\nshelf: projects\n---\n# Web shop\n\nSasha's shop, see [[sasha]].\n");
+    write(root, "memories/pnpm.md", "---\ntitle: Package manager\nkind: decision\nstatus: decided\nproject: shop\ntags: [tooling, javascript]\nupdated: 2026-11-01\n---\n\nThe owner prefers pnpm.\n");
+    const { call } = await connect({ root });
+    const overview = JSON.parse((await call("library_overview")).text);
+    expect(overview.projects).toEqual([{ path: "projects/shop.md", title: "Web shop" }]);
+    const context = JSON.parse((await call("project_context", { project: "Web shop" })).text);
+    expect(context.project).toEqual({ path: "projects/shop.md", title: "Web shop", status: null, summary: "Sasha's shop, see sasha." });
+    expect(context.decisions).toEqual([{ path: "memories/pnpm.md", title: "Package manager", status: "decided", updated: "2026-11-01" }]);
+    expect(context.people).toEqual([{ path: "people/sasha.md", title: "Sasha" }]);
+    const missing = await call("project_context", { project: "nothing" });
+    expect(missing).toEqual({ text: "No project called nothing. The projects: projects/shop.md.", isError: true });
   });
 });
 

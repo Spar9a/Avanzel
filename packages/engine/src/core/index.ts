@@ -26,6 +26,7 @@ export * from "./rename-person.ts";
 export * from "./page-checks.ts";
 export * from "./backlinks.ts";
 export * from "./use-log.ts";
+export * from "./projects.ts";
 export * from "./vocabulary.ts";
 export * from "./dictionary.ts";
 export * from "./dictation-log.ts";

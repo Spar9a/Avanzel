@@ -33,6 +33,7 @@ import { parseDictionary } from "./dictionary.ts";
 import { markdownFiles } from "./pages.ts";
 import { CALL_SPEAKER_SOURCE } from "./call-speaker.ts";
 import { checkPages, emptyChecks, MAX_PAGE_TAGS, withDates, withTags, type PageChecks } from "./page-checks.ts";
+import { ProjectIndex, refreshProjectPages } from "./projects.ts";
 import { decline, PROMOTE_AT, promote, readVocabulary, startingVocabulary, VOCABULARY_FILE, writeVocabulary, type Vocabulary } from "./vocabulary.ts";
 import { PERSON_RENAMED_SOURCE, renameNames, renamePersonFiles, stemOf, topFolder, type PersonRenamedFiles } from "./rename-person.ts";
 import { voiceName } from "./voices.ts";
@@ -970,6 +971,7 @@ export class Librarian {
       found,
       excluded: this.settings.excludedFolders,
       vocabulary: readVocabulary(root)?.tags.map((entry) => entry.tag) ?? null,
+      projects: new ProjectIndex(root).projects().map((page) => ({ stem: stem(page.path), title: page.title })),
     });
     const logBefore = this.vault.logSize();
     // Only a caller that asked for the steps is told them: Claude Code's come from its own events, and other agents'
@@ -1004,11 +1006,14 @@ export class Librarian {
       this.vault.appendLog("file", `[[${captureId}]] → ${pages.pages.map(wikilink).join(", ")}`, now);
     }
     this.#rememberAvanzelPages(pages.created);
+    // The project pages' generated lists, from the library as the run left it: part of the filing's commit.
+    const projectPages = refreshProjectPages(root, localDate(now));
+    const all = new Changes(pages.created, [...new Set([...pages.modified, ...projectPages.filter((rel) => !pages.created.includes(rel))])].sort(), pages.deleted);
     const archivedTo = this.vault.archive(path, now);
     const commit = await this.#commit(`avanzel: file ${captureId}`);
     return outcome(captureId, {
       ...ran,
-      changes: pages,
+      changes: all,
       checks: checked.checks,
       ok: true,
       archivedTo,

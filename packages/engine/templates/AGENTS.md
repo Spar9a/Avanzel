@@ -69,6 +69,12 @@ Status values: goals `active | paused | achieved | dropped`; ideas `seed | explo
 parked | done`; problems `open | solved | dropped`. Memories, people and topics have no status
 (omit the field). Use `## Next steps` on goals, problems and ideas when there is something to do.
 
+A project has a page of its own, on a projects shelf when the owner made one, or marked `kind: project`.
+A page about a project (a decision, a meeting, an idea) says so in its front matter, `project: <file name>`,
+and the project's page lists it under "In this project", a section Avanzel generates between markers: never
+write inside those markers. A decision is a page with `kind: decision`; its `status` is `proposed` until the
+owner confirms it (`decided`) or turns it down (`rejected`).
+
 ## Rules
 
 1. The owner's words are the source of truth. Captures are often speech-to-text: fix obvious

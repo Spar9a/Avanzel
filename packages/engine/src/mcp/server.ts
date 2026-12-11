@@ -9,6 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { linkIndex } from "../core/backlinks.ts";
 import { tagCounts } from "../core/pages.ts";
+import { ProjectIndex } from "../core/projects.ts";
 import { searchLibrary } from "../core/search.ts";
 import { loadTasks } from "../core/tasks.ts";
 import { Vault } from "../core/vault.ts";
@@ -219,6 +220,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
         return say(
           JSON.stringify({
             shelves: new Vault(root).shelfCounts(),
+            projects: new ProjectIndex(root).projects().map((page) => ({ path: page.path, title: page.title })),
             vocabulary: readVocabulary(root)?.tags.map((entry) => entry.tag) ?? null,
             tags: tags.slice(0, TOP_TAGS),
             more_tags: Math.max(0, tags.length - TOP_TAGS),
@@ -226,6 +228,28 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
             ...(index === text ? {} : { index_cut: true }),
           }),
         );
+      }),
+  );
+
+  server.registerTool(
+    "project_context",
+    {
+      title: "A project's context",
+      description:
+        "One project as the library knows it: state, decisions (in force first), calls with open to-dos, people, other pages, pull requests, neighbouring projects, and what changed elsewhere this week. library_overview lists the projects.",
+      inputSchema: { project: z.string().describe("The project's page name, title or alias") },
+      annotations: READ_ONLY,
+    },
+    ({ project }) =>
+      withLibrary(access, (root) => {
+        const index = new ProjectIndex(root);
+        const page = index.find(project);
+        if (page === null) {
+          const known = index.projects().map((other) => other.path);
+          return fail(known.length ? `No project called ${project.slice(0, PATH_SHOWN)}. The projects: ${known.join(", ")}.` : "This library has no project pages yet. The owner makes one on a projects shelf, or with kind: project.");
+        }
+        recordUse(root, { at: (access.now?.() ?? new Date()).toISOString(), agent: agentName(server), tool: "read_page", paths: [page.path] });
+        return say(JSON.stringify(index.context(page, (access.now?.() ?? new Date()).toISOString().slice(0, 10))));
       }),
   );
 
