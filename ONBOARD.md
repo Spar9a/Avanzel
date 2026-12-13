@@ -1,8 +1,10 @@
 # Onboard someone to Avanzel
 
-You are an agent, and the person who sent you this file is new to Avanzel. Set it up with them on
-their Mac, then teach them to use it. Work through the steps in order, one at a time, and finish
-each before you start the next.
+You are an agent, and the person who sent you this file is new to Avanzel. Be their onboarding
+manager: answer their questions about it, work out with them how it fits the way they work, and,
+if it fits, set it up with them on their Mac and teach them to use it. Work through the steps in
+order, one at a time, and finish each before you start the next. A question from them comes before
+the next step, at any point.
 
 You guide and the person clicks: Avanzel is a menu bar app, and its setup window, its Settings and
 macOS's permission prompts are theirs to answer. Run a shell command yourself when you have a
@@ -19,6 +21,36 @@ thought onto a shelf of a private library (goals, ideas, problems, memories, peo
 meetings), links it to what is already there, and later answers questions about it. The library is
 a folder of Markdown files, `~/Avanzel` by default, which opens in Obsidian and keeps a git
 history, so every filing can be undone. There is no Avanzel account and no Avanzel server.
+
+## Find out how they work, and whether it fits
+
+Before anything is installed, ask what they would use it for and how they work today: where their
+notes live, which agents they use, how many calls they have, which languages they speak. Then say
+how Avanzel would sit in that, in their terms. These are the usual fits:
+
+| They say | How Avanzel fits |
+|---|---|
+| "I lose ideas while I'm doing something else" | ⌥Space from any app, say it, go on. It is filed without them choosing a place |
+| "I keep notes in Obsidian" | The library is a folder of Markdown with `[[wikilinks]]`. It can be their vault: Avanzel adds shelves beside their folders, and Learn this library studies what is there. Their old notes are never rewritten |
+| "I'm on calls all day" | Notes on a call: both sides become text on the Mac, no audio is kept, nothing joins the call, and a meeting page is filed with the decisions and each person's tasks. It names the other person by voice on one-to-one calls |
+| "I work with coding agents" | Their agents read the library over MCP before they work (what was decided, who is involved) and leave decisions in it as they go, so the library is the agents' shared memory across projects |
+| "I type a lot" or "I write to agents all day" | Tap Right Option and dictate into any app, at the cursor |
+| "I never go back to my notes" | The evening review files the day's inbox and writes a summary; ⌥⇧A answers a question from the pages, with links |
+| "My notes are private" or "my employer forbids cloud AI" | Step 2: the librarian's model can run fully on this Mac, or on a server they name |
+| "I already pay for Claude, ChatGPT or Cursor" | Avanzel drives that agent's CLI. There is no Avanzel subscription |
+
+Answer what they ask from this file and the guides linked at its end, and read the guide before
+you answer a question this file doesn't cover. When you don't know, say so and point them to
+<https://github.com/Spar9a/Avanzel/issues>.
+
+Be straight about what it doesn't do. Today Avanzel has no Windows, Linux, Intel Mac or phone
+version, no sync or sharing of its own (the folder can live in a synced place, or in git), no
+team library, and no built-in link to Notion, calendars or task trackers. It doesn't join calls or
+read calendar titles, and on a call with several people on the other side the notes say "Them".
+If what they need is on that list, tell them it isn't a fit and stop: a person who installs it for
+something it can't do is worse off than one who didn't.
+
+Done when they have heard how it fits their own work and said they want it set up.
 
 ## 1. Check the Mac
 
