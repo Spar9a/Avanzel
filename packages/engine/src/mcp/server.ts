@@ -246,7 +246,7 @@ export function createAgentServer(access: AgentAccess, version: string): McpServ
     {
       title: "A project's context",
       description:
-        "One project as the library knows it: state, decisions (in force first), calls with open to-dos, people, other pages, pull requests, neighbouring projects, and what changed elsewhere this week. library_overview lists the projects.",
+        "One project as the library knows it: state, decisions (in force first), calls with open to-dos, people, other pages, pull requests, neighbouring projects, and what changed elsewhere this week. Call it when you start work on a project. library_overview lists the projects.",
       inputSchema: { project: z.string().describe("The project's page name, title or alias") },
       annotations: READ_ONLY,
     },

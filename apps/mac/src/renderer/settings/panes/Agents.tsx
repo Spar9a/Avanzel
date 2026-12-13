@@ -28,6 +28,8 @@ import {
   AGENTS_NOT_CHECKED,
   CLAUDE_CODE_NOT_ADDED,
   claudeCodeNotAdded,
+  AGENT_BRIEF_LABEL,
+  AGENT_BRIEF_NOTE,
   mcpClientDescription,
   OTHER_AGENTS_NOTE,
   OTHER_AGENTS_SWITCH,
@@ -407,7 +409,8 @@ function PrivateGroup({ lib, inUse, harnesses, hosted, onChange, attempt }: Priv
 /**
  * "Your other agents": the switch that lets the owner's other agents read the library and leave notes in its inbox (`agentAccess`), and,
  * while it is on, a row per client. Claude Code's Add runs `claude mcp add` in main and says "Added" once it has, and is done then; the
- * others' Copy setup has main put the snippet their config takes on the clipboard, and says "Copied" for COPIED_MS. An Add that failed
+ * others' Copy setup has main put the snippet their config takes on the clipboard, and says "Copied" for COPIED_MS. Under them, Copy
+ * instructions does the same with the section that teaches an agent to use the library as its memory. An Add that failed
  * says what happened in a Notice under the group, with the one fix that fits: Claude Code's install command when it isn't installed,
  * else its command, to run in Terminal.
  */
@@ -417,11 +420,11 @@ function OtherAgentsGroup({ snap, onChange, attempt }: Pick<PaneProps, "snap" | 
   const added = setup.kind === "added";
   // Add to Claude Code is running.
   const [adding, setAdding] = useState(false);
-  // What was copied, for COPIED_MS: a client's setup, or Claude Code's install command.
-  const [copied, setCopied] = useState<McpClient | "install" | null>(null);
+  // What was copied, for COPIED_MS: a client's setup, Claude Code's install command, or the instructions for an agent.
+  const [copied, setCopied] = useState<McpClient | "install" | "brief" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const copiedNow = (what: McpClient | "install") => {
+  const copiedNow = (what: McpClient | "install" | "brief") => {
     setCopied(what);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(null), COPIED_MS);
@@ -434,6 +437,11 @@ function OtherAgentsGroup({ snap, onChange, attempt }: Pick<PaneProps, "snap" | 
   const copyInstall = () => {
     window.avanzel.setup.copy("claude");
     copiedNow("install");
+  };
+  // The section for an agent's own instructions: main holds its words, as it does the snippets'.
+  const copyBrief = () => {
+    api.copyAgentBrief();
+    copiedNow("brief");
   };
   const problem = setup.kind === "missing" || setup.kind === "failed" ? claudeCodeNotAdded(setup) : null;
   const add = async () => {
@@ -467,6 +475,9 @@ function OtherAgentsGroup({ snap, onChange, attempt }: Pick<PaneProps, "snap" | 
                 <Button size="small" variant="secondary" onClick={() => copy(info.client)}>{copied === info.client ? "Copied" : "Copy setup"}</Button>
               </GroupRow>
             ))}
+          <GroupRow label={AGENT_BRIEF_LABEL} description={AGENT_BRIEF_NOTE}>
+            <Button size="small" variant="secondary" onClick={copyBrief}>{copied === "brief" ? "Copied" : "Copy instructions"}</Button>
+          </GroupRow>
         </GroupReveal>
       </Group>
       {on && problem && (

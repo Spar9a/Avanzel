@@ -182,12 +182,60 @@ pasting a second section.
 Each agent starts Avanzel's server itself when it needs it. Avanzel doesn't have to be open, and no
 port is opened: the server talks only to the agent that started it.
 
+## Teach your agents to use it as their memory
+
+Your library is a graph: projects, decisions, people and meetings, each a page, linked to one another.
+An agent that reads it before working arrives knowing what you decided, and an agent that writes to it
+as it works keeps it current, so most of the library can be written by your agents and not by you.
+
+The server tells every agent this when it connects: read `library_overview` first and `project_context`
+when starting work on a project, follow the decisions in force, and save each decision when it is made,
+without being asked. An agent weighs its own instructions above what a server says, though. To make it
+a habit, press "Copy instructions" under the agents' rows in Settings → Agents, and paste what it copies
+into your agent's instructions: `~/.claude/CLAUDE.md` for Claude Code in every project,
+`~/.codex/AGENTS.md` for Codex, a project's `AGENTS.md` or `CLAUDE.md` for one project, a rule in Cursor.
+This is what it copies:
+
+```markdown
+## Avanzel is your memory
+
+Avanzel is my library: projects, decisions, people and meetings, linked to one another. You reach it through the avanzel MCP tools. Use it as your memory, and keep it current yourself, without being asked.
+
+Before you work:
+
+- Call `library_overview`, then `project_context` for the project you are working on. It gives the project's state, its decisions, its people, its calls and their open to-dos.
+- Follow the decisions in force. If the task goes against one, stop and ask me which of them changes.
+- Before you choose between options, `search` for what I already decided or prefer. `read_page` ends with the pages that link to a page: follow them.
+
+While you work, call `remember` at once, one note for each, when:
+
+- you or I make a decision: what was decided, why, what else was considered, and in `supersedes` the page it replaces;
+- I state a preference, a constraint, or a fact about a person or a project;
+- a piece of work ends: what was done, where it is (branch, pull request) and what is left;
+- a question stays open that only I can answer.
+
+In every note:
+
+- name the project in `context` (`project`, `repo`, `url`) and the pages it relates to in `related`, so it is linked to them;
+- write it to stand alone, with full dates and people named as the library names them;
+- choose tags from `library_overview`.
+
+Never save secrets, your working notes, or what the library already says. A decision you save is filed as proposed until I confirm it. Tell me in one line what you saved.
+```
+
+Change it as you like: it is your file. Add "ask me before you remember anything" if you want to see each
+note first.
+
+What an agent saves still goes through the librarian. A decision from an agent is filed as proposed, on
+its project, and Library asks you to confirm or reject it; it is never in force on an agent's word alone.
+`project_context` needs a page for the project (see "Projects" in the library guide). At most 30 notes
+from agents wait at once, so with busy agents, file the inbox during the day or keep the evening review on.
+
 ## Help an agent write good notes
 
-The server tells every agent how to write a note the librarian can file well: search first, one thing
-per note, written so it stands alone, with full dates, tags from the library's own set, and where it
-came from. You can add your own wishes in your agent's instructions, such as "ask me before you
-remember anything".
+The server also tells every agent how to write a note the librarian can file well: search first, one
+thing per note, written so it stands alone, with full dates, tags from the library's own set, and where
+it came from.
 
 ## Turn it off
 

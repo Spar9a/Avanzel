@@ -383,6 +383,14 @@ export const OTHER_AGENTS_NOTE =
 export const OTHER_AGENTS_SWITCH =
   "They can read your library the way Ask does, and leave notes in your inbox for the librarian to file. They can't change or delete anything themselves: the librarian decides what to file.";
 
+/**
+ * Under the clients' rows, the row that teaches them: its label, and what Copy instructions puts on the clipboard and where it goes.
+ * An agent weighs its own instructions above anything a server tells it, so this is what makes it read and write without being asked.
+ */
+export const AGENT_BRIEF_LABEL = "Teach them to use it";
+export const AGENT_BRIEF_NOTE =
+  "Paste this into your agent's instructions, such as CLAUDE.md or AGENTS.md. It tells the agent to read a project's context before it works, and to save decisions as they are made. You confirm each decision in Library.";
+
 /** The Notice when Add to Claude Code failed. */
 export const CLAUDE_CODE_NOT_ADDED = "Avanzel couldn't be added to Claude Code.";
 

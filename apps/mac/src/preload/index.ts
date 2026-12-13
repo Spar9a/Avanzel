@@ -59,6 +59,7 @@ const bridge: AvanzelBridge = {
     onShowPane: (callback) => listen<SettingsPane>("settings:show-pane", callback),
     setApp: (patch) => ipcRenderer.invoke("settings:set-app", patch),
     copyMcpSetup: (client) => ipcRenderer.send("settings:copy-mcp-setup", client),
+    copyAgentBrief: () => ipcRenderer.send("settings:copy-agent-brief"),
     addToClaudeCode: () => ipcRenderer.invoke("settings:add-to-claude-code"),
     recordingShortcut: (recording) => ipcRenderer.send("settings:recording-shortcut", recording === true),
     setCursorDictation: (patch) => ipcRenderer.invoke("settings:set-cursor-dictation", patch),

@@ -1408,6 +1408,8 @@ export interface AvanzelBridge {
     setApp(patch: Partial<AppSettings>): Promise<SettingsSnapshot>;
     /** Copy setup, on a client's row in Agents: main puts the snippet that client's config takes on the clipboard. */
     copyMcpSetup(client: McpClient): void;
+    /** Copy instructions, in Agents: main puts the section for an agent's own instructions (CLAUDE.md, AGENTS.md) on the clipboard. */
+    copyAgentBrief(): void;
     /** Add to Claude Code, in Agents: runs `claude mcp add` for Avanzel's server; what it came to is `claudeCodeSetup`. */
     addToClaudeCode(): Promise<SettingsSnapshot>;
     /** Shortcuts records a new one: Avanzel's own let go meanwhile, so the keys reach the page; registered again when it ends. */

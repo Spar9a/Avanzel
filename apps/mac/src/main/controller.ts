@@ -19,6 +19,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import {
+  AGENT_BRIEF,
   AvanzelError,
   BUILTIN_ORDER,
   Librarian,
@@ -6778,6 +6779,15 @@ export class Controller {
     const snippet = setupSnippet(client, this.mcpLaunch());
     if (process.env.AVANZEL_TEST === "1") this.copied.push(snippet);
     else clipboard.writeText(snippet);
+  }
+
+  /**
+   * Copy instructions, under the clients' rows in Settings → Agents: the section the owner pastes into their agent's own instructions
+   * (the engine's AGENT_BRIEF) goes on the clipboard. With AVANZEL_TEST=1 the clipboard is left be, and copiedForTests says what.
+   */
+  copyAgentBrief(): void {
+    if (process.env.AVANZEL_TEST === "1") this.copied.push(AGENT_BRIEF);
+    else clipboard.writeText(AGENT_BRIEF);
   }
 
   /**

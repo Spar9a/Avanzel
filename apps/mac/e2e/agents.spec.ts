@@ -743,6 +743,16 @@ test("Your other agents: the switch lets them in, Copy setup gives Cursor its sn
   expect(server.type).toBe("stdio");
   expect(server.args.at(-1)).toBe("--mcp");
 
+  // Copy instructions gives the section for an agent's own instructions: read the project first, save decisions unasked.
+  const teach = clientRow(settings, "Teach them to use it");
+  await teach.getByRole("button", { name: "Copy instructions" }).click();
+  await expect(teach.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect.poll(() => call(app, "copiedForTests")).toHaveLength(2);
+  const brief = ((await call(app, "copiedForTests")) as string[])[1]!;
+  expect(brief).toContain("## Avanzel is your memory");
+  expect(brief).toContain("`project_context`");
+  expect(brief).toContain("without being asked");
+
   // The stand-in claude takes `mcp add` and says it added the server.
   await clientRow(settings, "Claude Code").getByRole("button", { name: "Add to Claude Code" }).click();
   const addedButton = clientRow(settings, "Claude Code").getByRole("button", { name: "Added" });
