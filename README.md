@@ -47,6 +47,10 @@ npm run dist -w @avanzel/mac    # or build apps/mac/release/mac-arm64/Avanzel.ap
 On first launch a setup window walks you through six short steps. Install at least one agent CLI
 and sign in to it first (`claude`, `codex`, `opencode` or `cursor-agent`).
 
+Or let your agent do it with you: send it [ONBOARD.md](ONBOARD.md). It checks your Mac, asks whether
+your thoughts should go to the agent you already pay for or stay fully on this Mac, sets Avanzel
+up, and teaches you to use it.
+
 ## Documentation
 
 - [Keyboard shortcuts](docs/user/keybindings.md)
