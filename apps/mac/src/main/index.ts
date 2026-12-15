@@ -55,7 +55,11 @@ if (mcp || refused) {
   // Every quit asked while that stop waits (the menu's Quit, ⌘Q, Quit and reopen) waits with it: the first quit's choice stands,
   // and the quit the stop ends with is the one that goes through.
   // The cursor helper is a process of its own: it is ended with Avanzel, whichever way the quit went.
-  app.on("will-quit", () => void controller?.stopCursorHelper());
+  // So are its servers for other agents, when an update installs as Avanzel quits (Restart to update comes here too).
+  app.on("will-quit", () => {
+    void controller?.stopCursorHelper();
+    controller?.updateOnQuit();
+  });
   app.on("before-quit", (event) => {
     if (stopped || !controller) return;
     if (stopping) return event.preventDefault();

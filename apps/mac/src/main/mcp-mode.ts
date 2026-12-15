@@ -3,6 +3,7 @@
 // so it runs beside the open app, and serves on stdin and stdout until the client closes stdin. Settings' switch decides,
 // call by call, whether the library is open to it.
 import { app } from "electron";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { launchedBy, serveStdio, type AgentAccess, type ParentOf } from "@avanzel/engine";
 import { SettingsStore } from "./store.ts";
@@ -26,6 +27,43 @@ export function startedByAvanzel(execPath: string, pid: number, env: NodeJS.Proc
 }
 
 /**
+ * Starts the app from one of its servers. macOS counts a server as Avanzel running, so when Finder, Spotlight or macOS's updater opens
+ * Avanzel while only servers run, it starts nothing and sends one of them "activate". `open -n` starts the app all the same; an app
+ * that is open already shows its window (its single-instance lock). `open` hands its environment on, so it gets none, as from Finder:
+ * nothing of the agent's session reaches the app. Only a server on app data of its own (a test's) has the app open on the same.
+ */
+function openApp(): void {
+  const bundle = path.resolve(process.execPath, "../../..");
+  const env = process.env.AVANZEL_USER_DATA ? process.env : {};
+  const failed = (error: unknown) => console.error("Avanzel couldn't be opened:", error);
+  try {
+    spawn("/usr/bin/open", ["-n", bundle], { stdio: "ignore", env }).on("error", failed);
+  } catch (error) {
+    failed(error); // EPERM is thrown: a client's sandbox that forbids `open`
+  }
+}
+
+/**
+ * Asks this copy of Avanzel's servers to quit (`<execPath> --mcp`, exactly: never another copy's, nor this process), before it returns.
+ * macOS's updater installs an update only once every running copy has quit, and a server runs for as long as its agent does.
+ */
+export function endMcpServers(execPath: string): void {
+  // In UTF-8, or ps escapes the letters outside ASCII in a path; -ww, or COLUMNS cuts its lines.
+  const env = { LC_ALL: "en_US.UTF-8" };
+  const ps = spawnSync("/bin/ps", ["-xww", "-o", "pid=,args="], { encoding: "utf8", env, timeout: 5_000, maxBuffer: 64 * 1024 * 1024 });
+  if (ps.error) console.warn("Avanzel's servers couldn't be looked for:", ps.error);
+  for (const line of (ps.stdout ?? "").split("\n")) {
+    const [, pid, args] = /^\s*(\d+) (.*)$/.exec(line) ?? [];
+    if (args !== `${execPath} --mcp` || Number(pid) === process.pid) continue;
+    try {
+      process.kill(Number(pid), "SIGTERM");
+    } catch (error) {
+      console.warn("A server had ended already:", error);
+    }
+  }
+}
+
+/**
  * Serves one agent until it closes stdin, then quits. Settings are read from the file on every call, so turning access on or off,
  * or choosing another library, counts at once. Remembering is refused when one of Avanzel's own runs started this server.
  */
@@ -35,6 +73,7 @@ export async function runMcpMode(): Promise<never> {
   app.dock?.hide();
   // A server on stdin and stdout draws nothing, so it starts no GPU process (this has to be said before `ready`).
   app.disableHardwareAcceleration();
+  if (app.isPackaged) app.on("activate", openApp);
   const userData = app.getPath("userData");
   const file = path.join(userData, "settings.json");
   // Chromium's own state (Local State, GPU caches) goes to a folder of its own, still before `ready`: its caches aren't made for two

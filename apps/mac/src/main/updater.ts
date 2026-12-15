@@ -126,6 +126,8 @@ export interface UpdaterHost {
    * may be gone with the rest, and the app has to quit as a closed capsule makes it quit.
    */
   restartFailed(): void;
+  /** Ends Avanzel's servers for other agents (`endMcpServers`), before it returns. */
+  endServers(): void;
 }
 
 export interface UpdaterOptions {
@@ -243,6 +245,14 @@ export class Updater {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.length = 0;
     this.stopWaiting();
+  }
+
+  /**
+   * Avanzel is quitting for good, by Restart to update or not. An update that is ready installs now, but only once Avanzel's servers for
+   * other agents have quit too, so they end with it. Without one they go on: they work with the app closed.
+   */
+  quitting(): void {
+    if (this.status.kind === "ready") this.host.endServers();
   }
 
   /** An automatic check is due: the person lets Avanzel look, nothing is under way or ready, and the time has come. */

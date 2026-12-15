@@ -242,7 +242,7 @@ import {
 import { libraryPages, pagePrompt, sourcesOnlyOf, withoutItem } from "./library-pages.ts";
 import { heardTrigger, withoutStopWord } from "../shared/trigger.ts";
 import type { AddingKind, ChatTurn, ClaudeCodeSetup, FileMode, PanelPage, PanelSnapshot, PanelTab, ShelfAsk, ShelfGoing, UpdateWait, VoiceRenamed } from "../shared/ipc.ts";
-import { mcpLaunch } from "./mcp-mode.ts";
+import { endMcpServers, mcpLaunch } from "./mcp-mode.ts";
 import { addToClaudeCode, execIn, isMcpClient, MCP_CLIENTS, setupSnippet } from "./mcp-setup.ts";
 
 /** What the panel may ask for (`panel:act`): the menu's own actions, and a page to open by its path. */
@@ -5665,6 +5665,7 @@ export class Controller {
       restartFailed: () => {
         if (this.capsule.isDestroyed()) app.quit();
       },
+      endServers: () => endMcpServers(process.execPath),
     };
   }
 
@@ -5701,6 +5702,11 @@ export class Controller {
   async cancelRestartToUpdate(): Promise<SettingsSnapshot> {
     this.updates.cancelRestart();
     return this.snapshot();
+  }
+
+  /** Avanzel quits for good: an update that is ready installs, once its servers for other agents have quit (`Updater.quitting`). */
+  updateOnQuit(): void {
+    this.updates.quitting();
   }
 
   // ---------------------------------------------------------------- panel
