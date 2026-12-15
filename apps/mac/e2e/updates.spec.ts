@@ -2,6 +2,8 @@
 // ready. The updater runs on the stand-in for electron-updater (AVANZEL_FAKE_UPDATES=1), and each test sends what the feed would
 // answer through updateEventForTests. Only the last test runs electron-updater itself, on a feed served here: no test reaches github.com.
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -249,6 +251,22 @@ test("the panel's foot shows an update that is ready, beside Quit Avanzel, and N
   await expect.poll(() => installs(app)).toBe(1);
   await expect(foot.getByText("Restarting…", { exact: true })).toBeVisible();
   await app.close();
+});
+
+test("a quit ends Avanzel's servers for other agents when an update is ready, and leaves them be when none is", async () => {
+  for (const ready of [false, true]) {
+    const app = await launchWithUpdates({ XDG_CONFIG_HOME: mkdtempSync(path.join(tmpdir(), "avz-e2e-config-")) });
+    // cat, under the command line of a server of this very copy: it runs until its stdin closes, or until it is told to end.
+    const server = spawn("/bin/cat", [], { argv0: `${await app.evaluate(() => process.execPath)} --mcp` });
+    const ended = once(server, "exit");
+    await call(app, "checkForUpdates");
+    await expect.poll(() => checks(app)).toBe(1);
+    await send(app, "update-available", { version: NEXT });
+    if (ready) await send(app, "update-downloaded", { version: NEXT });
+    await app.close();
+    server.stdin.end();
+    expect(await ended).toEqual(ready ? [null, "SIGTERM"] : [0, null]);
+  }
 });
 
 /** Servers this file started, closed after each test. */

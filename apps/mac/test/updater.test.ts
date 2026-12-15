@@ -64,15 +64,16 @@ class FakeEngine extends EventEmitter implements UpdateEngine {
   }
 }
 
-/** A host whose answers a test sets: whether Avanzel looks by itself, and what is in progress. It counts the changes it is told of. */
+/** A host whose answers a test sets: whether Avanzel looks by itself, and what is in progress. It counts what it is told. */
 function makeHost(version = "0.2.0") {
-  const state = { automatic: true, busy: null as UpdateWait | null, changes: 0, restartFailures: 0 };
+  const state = { automatic: true, busy: null as UpdateWait | null, changes: 0, restartFailures: 0, serversEnded: 0 };
   const host: UpdaterHost = {
     version,
     automatic: () => state.automatic,
     busy: () => state.busy,
     changed: () => void (state.changes += 1),
     restartFailed: () => void (state.restartFailures += 1),
+    endServers: () => void (state.serversEnded += 1),
   };
   return { host, state };
 }
@@ -597,6 +598,45 @@ describe("the restart, which never cuts work in progress short", () => {
     vi.advanceTimersByTime(1);
     expect(status(updater)).toEqual({ kind: "problem", stage: "install" });
     expect(state.restartFailures).toBe(1);
+  });
+});
+
+describe("a quit, and Avanzel's servers for other agents", () => {
+  it("ends them when an update is ready, whether by Restart to update or a plain quit", async () => {
+    for (const restart of [true, false]) {
+      const { updater, engine, state } = makeUpdater();
+      await updater.check();
+      engine.emit("update-available", { version: "0.3.1" });
+      engine.emit("update-downloaded", { version: "0.3.1" });
+      if (restart) updater.restart();
+      updater.stop(); // as the quit does first
+      expect(state.serversEnded).toBe(0);
+      updater.quitting();
+      expect(state.serversEnded).toBe(1);
+    }
+  });
+
+  it("leaves them be when no update is ready: they work with the app closed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const off = makeUpdater({ feed: null });
+    off.updater.quitting();
+    expect(off.state.serversEnded).toBe(0);
+
+    const { updater, engine, state } = makeUpdater();
+    const quits = (kind: UpdateStatus["kind"]) => {
+      expect(status(updater).kind).toBe(kind);
+      updater.quitting();
+      expect(state.serversEnded).toBe(0);
+    };
+    quits("idle");
+    await updater.check();
+    quits("checking");
+    engine.emit("update-not-available", { version: "0.2.0" });
+    quits("current");
+    engine.emit("update-available", { version: "0.3.1" });
+    quits("downloading");
+    engine.emit("error", new Error("net::ERR_INTERNET_DISCONNECTED"));
+    quits("problem");
   });
 });
 
