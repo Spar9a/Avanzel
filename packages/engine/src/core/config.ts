@@ -83,6 +83,8 @@ export interface DictationSettings {
 export interface Settings {
   private: PrivateModel;
   harness: string;
+  /** The agent that files captures, when it is not `harness`: a custom harness's name, or "" for the same one. */
+  fileHarness: string;
   timeoutSeconds: number;
   autoCommit: boolean;
   /** The owner's own shelves, in the order they were made. */
@@ -103,6 +105,7 @@ export function defaultSettings(): Settings {
   return {
     private: defaultPrivateModel(),
     harness: "auto",
+    fileHarness: "",
     timeoutSeconds: 900,
     autoCommit: true,
     shelves: [],
@@ -186,6 +189,7 @@ function renderConfig(settings: Settings): string {
     private_context_window: String(settings.private.contextWindow),
     private_key_env: tomlString(settings.private.keyEnv),
     harness: tomlString(settings.harness),
+    file_harness: tomlString(settings.fileHarness),
     timeout_seconds: String(settings.timeoutSeconds),
     auto_commit: String(settings.autoCommit),
     declined_shelves: tomlLines("declined_shelves", settings.declinedShelves),
@@ -324,6 +328,7 @@ function parseSettings(data: Table, path: string): Settings {
   return {
     private: privateModel,
     harness: stringValue(data, "harness", defaults.harness, path),
+    fileHarness: stringValue(data, "file_harness", defaults.fileHarness, path),
     timeoutSeconds: positiveInt(data, "timeout_seconds", defaults.timeoutSeconds, path),
     autoCommit: booleanValue(data, "auto_commit", defaults.autoCommit, path),
     shelves: ownShelves(data, path),

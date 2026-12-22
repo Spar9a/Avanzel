@@ -4,6 +4,10 @@
 # claude, codex, opencode, cursor-agent, gemini. Or name one, or a custom harness below.
 harness = ${harness}
 
+# A different agent for filing captures only, by name: a custom harness below, such as a small model made for filing.
+# Asking, reviews and studying keep the agent above. Leave it empty to file with the agent above.
+file_harness = ${file_harness}
+
 # Give up on a single agent run after this many seconds.
 timeout_seconds = ${timeout_seconds}
 

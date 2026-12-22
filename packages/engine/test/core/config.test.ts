@@ -74,6 +74,7 @@ describe("loadSettings", () => {
     expect(settings).toEqual({
       private: { enabled: false, source: "own", hostedModel: "qwen3.5-4b", baseUrl: "", model: "", api: "chat", contextWindow: 65_536, keyEnv: "" },
       harness: "auto",
+      fileHarness: "",
       timeoutSeconds: 900,
       autoCommit: true,
       shelves: [],
@@ -313,6 +314,7 @@ describe("saveSettings", () => {
     const settings: Settings = {
       private: { enabled: true, source: "hosted", hostedModel: "qwen3.5-4b", baseUrl: "https://llm.example.com/v1", model: 'org/model "x"', api: "responses", contextWindow: 32768, keyEnv: "LLM_KEY" },
       harness: "my agent",
+      fileHarness: "small \"filer\"",
       timeoutSeconds: 30,
       autoCommit: false,
       shelves: [

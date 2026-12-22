@@ -25,3 +25,18 @@ claude = "sonnet"
 headless = ["my-agent", "run", "{prompt}"]
 interactive = ["my-agent"]
 ```
+
+A library can file with a different agent than the one it asks, reviews and studies with. Name it in
+`file_harness`, for example a small model made only for filing:
+
+```toml
+harness = "claude"
+file_harness = "my-filer"
+
+[harnesses.my-filer]
+headless = ["my-filer", "{prompt}"]
+interactive = ["my-filer"]
+```
+
+Every capture is then filed by `my-filer`, in the evening review too. A failure card's "File it with …
+now" still files that one note with the agent you pick. Leave `file_harness` empty to file with `harness`.

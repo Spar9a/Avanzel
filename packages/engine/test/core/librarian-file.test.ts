@@ -51,6 +51,52 @@ beforeEach(async () => {
   librarian = new Librarian(vault, fakeSettings(), { clock: () => NOW });
 });
 
+describe("file_harness", () => {
+  const withFiler = () =>
+    fakeSettings({
+      fileHarness: "filer",
+      harnesses: {
+        fake: { name: "fake", headless: [process.execPath, FAKE_AGENT, "{prompt}"], interactive: [] },
+        filer: { name: "filer", headless: [process.execPath, FAKE_AGENT, "--as-filer", "{prompt}"], interactive: [] },
+      },
+    });
+
+  it("files with the agent it names, and asks with the library's own", async () => {
+    const runs = recordRuns();
+    librarian = new Librarian(vault, withFiler(), { clock: () => NOW });
+    librarian.captureText("Build a tiny greenhouse");
+    const progress: string[] = [];
+    const outcome = await only(librarian.file(undefined, { progress: (message) => progress.push(message) }));
+    expect(outcome.ok).toBe(true);
+    expect(progress.some((message) => message.includes("with filer"))).toBe(true);
+    await librarian.ask("What are my ideas?");
+    expect(runs().map((run) => run.argv.includes("--as-filer"))).toEqual([true, false]);
+  });
+
+  it("files with it in the evening review too, whichever agent the review runs with", async () => {
+    const runs = recordRuns();
+    librarian = new Librarian(vault, withFiler(), { clock: () => NOW, harnessName: "fake" });
+    librarian.captureText("Build a tiny greenhouse");
+    const review = await librarian.eveningReview();
+    expect(review.outcomes.map((outcome) => outcome.ok)).toEqual([true]);
+    expect(runs().map((run) => run.argv.includes("--as-filer"))).toEqual([true]);
+  });
+
+  it("files with the agent a filing asks for by name, whatever the setting says", async () => {
+    const runs = recordRuns();
+    librarian = new Librarian(vault, withFiler(), { clock: () => NOW });
+    librarian.captureText("Build a tiny greenhouse");
+    expect((await only(librarian.file(undefined, { harness: "fake" }))).ok).toBe(true);
+    expect(runs().map((run) => run.argv.includes("--as-filer"))).toEqual([false]);
+  });
+
+  it("says so when the agent it names is not there", async () => {
+    librarian = new Librarian(vault, fakeSettings({ fileHarness: "missing" }), { clock: () => NOW });
+    librarian.captureText("Build a tiny greenhouse");
+    await expect(librarian.file()).rejects.toThrow(/missing/);
+  });
+});
+
 describe("file", () => {
   it("creates a page, archives the capture and logs it", async () => {
     const capture = librarian.captureText("Build a tiny greenhouse");

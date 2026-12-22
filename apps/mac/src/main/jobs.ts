@@ -65,7 +65,8 @@ export interface FilingJob {
   transcribedIn: number | null;
   agent: string;
   /**
-   * The harness the job files with, by name ("claude"): the one the library's choice selected when the job was made, or the
+   * The harness the job files with, by name ("claude"): the one the library's choice for filing selected when the job was made
+   * (its `file_harness`, else its agent), or the
    * one a failure card's button picked (`fileAgainWith`), so a failure names that agent and its fix files the note with it
    * again. "auto" while none could be selected: none is installed, or the library's settings can't be read; the run then
    * reads the library's choice itself.

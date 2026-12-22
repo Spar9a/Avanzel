@@ -291,6 +291,11 @@ export interface FileOptions {
   steps?: (step: FilingStep) => void;
   /** The shelves the librarian suggested that the owner has not answered yet: the prompt lists them, and a suggestion that is the same shelf joins one. */
   pendingShelves?: readonly PendingShelf[];
+  /**
+   * The agent to file with, by name ("claude"), whatever the library's `file_harness` says: the person asked for this one
+   * (a card's "File it with … now"). Without it the library's choice files (`fileHarness`).
+   */
+  harness?: string | undefined;
 }
 
 export interface LibrarianOptions {
@@ -307,6 +312,8 @@ export interface LibrarianOptions {
 /** What one agent run is asked to do. */
 interface RunSpec {
   write: boolean;
+  /** The agent for this run, when it is not the library's main one (the one a filing files with). */
+  harness?: Harness | undefined;
   images?: readonly string[];
   signal?: AbortSignal | undefined;
 }
@@ -364,6 +371,7 @@ export class Librarian {
   readonly #privateKey: () => string | null;
   readonly #hosted: HostedProvider | null;
   #harness: Harness | null = null;
+  #fileHarness: Harness | null = null;
 
   constructor(
     vault: Vault,
@@ -388,6 +396,17 @@ export class Librarian {
   get harness(): Harness {
     this.#harness ??= selectHarness(this.settings, this.harnessName);
     return this.#harness;
+  }
+
+  /**
+   * The agent that files captures: the library's `file_harness` when it names one, else the agent that does everything.
+   * It files in the evening review too, whichever agent the review runs with. Only a filing that names its agent
+   * (`FileOptions.harness`) files with another.
+   */
+  get fileHarness(): Harness {
+    if (!this.settings.fileHarness) return this.harness;
+    this.#fileHarness ??= selectHarness(this.settings, this.settings.fileHarness);
+    return this.#fileHarness;
   }
 
   // --- capture ------------------------------------------------------------------------------
@@ -915,8 +934,9 @@ export class Librarian {
 
   async #fileQueue(
     only: readonly string[] | null,
-    { progress = quiet, instructions = null, signal, leave = () => false, steps, pendingShelves = [] }: FileOptions,
+    { progress = quiet, instructions = null, signal, leave = () => false, steps, pendingShelves = [], harness }: FileOptions,
   ): Promise<FileOutcome[]> {
+    const filer = harness ? selectHarness(this.settings, harness) : this.fileHarness;
     const outcomes: FileOutcome[] = [];
     // The suggestions this run makes are pending for the captures after them.
     const pending: PendingShelf[] = [...pendingShelves];
@@ -951,9 +971,9 @@ export class Librarian {
         continue;
       }
       attempted.add(path);
-      progress(`Filing ${basename(path)} with ${this.harness.name}…`);
+      progress(`Filing ${basename(path)} with ${filer.name}…`);
       try {
-        const filed = await this.#fileOne(path, instructions, signal, steps, pending);
+        const filed = await this.#fileOne(path, filer, instructions, signal, steps, pending);
         const { suggestion } = filed;
         if (suggestion && !pending.some((other) => other.folder === suggestion.folder)) {
           pending.push({ folder: suggestion.folder, name: suggestion.name, definition: suggestion.definition });
@@ -985,6 +1005,7 @@ export class Librarian {
 
   async #fileOne(
     path: string,
+    filer: Harness,
     instructions: string | null,
     signal?: AbortSignal,
     steps?: (step: FilingStep) => void,
@@ -1031,7 +1052,7 @@ export class Librarian {
     const logBefore = this.vault.logSize();
     // Only a caller that asked for the steps is told them: Claude Code's come from its own events, and other agents'
     // from the folder. The changes below are read from `after`, the library as the run left it, whether or not they are.
-    const { result, guarded, after } = await this.#runKeeping(prompt, { write: true, images: attachments, signal, before, steps }, before, kept);
+    const { result, guarded, after } = await this.#runKeeping(prompt, { write: true, images: attachments, signal, before, steps, harness: filer }, before, kept);
     // `after` is from before the guard and the capture's restoral put anything back. What they touch is left out: the
     // capture is in inbox/ or raw/, and the guard lists what it put back; so is what `restoreKept` put back, first of all.
     const run = diff(before, after).without([...SOURCES, ...guarded]);
@@ -1044,7 +1065,7 @@ export class Librarian {
     const refused = result.refused.map((refusedPath) => insideLibrary(root, refusedPath) ?? refusedPath);
     const restored = restoral === "restored";
     const ran = { agent, changes, message: result.output, restored, savedOriginal, guarded, refused, keptOld, keptOut, newFolders };
-    const error = this.#notFiled(result, restoral, changes, captureId, archiveRel, keptPaths(putBack), logBefore);
+    const error = this.#notFiled(filer, result, restoral, changes, captureId, archiveRel, keptPaths(putBack), logBefore);
     if (error !== null) {
       // What the run left behind (it failed, timed out, was cancelled or filed nothing) is its own
       // commit, handed out with the outcome so Undo covers it; a run that changed nothing makes none.
@@ -1212,6 +1233,7 @@ export class Librarian {
    * `logBefore` bytes): an earlier run's line for the same capture, one that wasn't filed, never makes this one filed.
    */
   #notFiled(
+    filer: Harness,
     result: RunResult,
     restoral: Restoral,
     changes: Changes,
@@ -1225,14 +1247,14 @@ export class Librarian {
     if (putBack.length && !changes.pages.length) {
       // Its log line may name a page, but everything it wrote was put back (`restoreKept`): the thought is on no shelf.
       return (
-        `${agentName(this.harness.name)} only changed notes it may not rewrite, so they were put back as they were. ` +
+        `${agentName(filer.name)} only changed notes it may not rewrite, so they were put back as they were. ` +
         "The thought stays in the inbox for the next filing."
       );
     }
     if (!changes.pages.length && !this.vault.logMentions(captureId, logBefore)) {
       // Exit 0 but nothing written: a denied tool, a refusal or a question back. Not filed.
       const reply = collapse(result.output) || "(no reply)";
-      return `${agentName(this.harness.name)} finished without filing anything. Its reply: ${reply.slice(0, 500)}`;
+      return `${agentName(filer.name)} finished without filing anything. Its reply: ${reply.slice(0, 500)}`;
     }
     if (!realFoldersTo(this.vault.root, archiveRel, true)) {
       return `A folder on the way to ${archiveRel} is a symlink, so the note could not be archived.`;
@@ -1618,7 +1640,7 @@ export class Librarian {
   #run(prompt: string, options: RunSpec): Promise<Ran>;
   async #run(
     prompt: string,
-    { write, images = [], signal, before, steps }: RunSpec & Partial<WithBefore>,
+    { write, images = [], signal, before, steps, harness: chosen }: RunSpec & Partial<WithBefore>,
   ): Promise<Ran & { after?: Snapshot }> {
     const root = this.vault.root;
     const protectedBefore = protectedState(root);
@@ -1626,7 +1648,7 @@ export class Librarian {
     let guarded: string[];
     let after: Snapshot | undefined;
     try {
-      const harness = this.harness;
+      const harness = chosen ?? this.harness;
       const model = Object.hasOwn(this.settings.models, harness.name) ? (this.settings.models[harness.name] ?? null) : null;
       const narration = before && steps ? narrate(root, harness, before, steps) : null;
       try {

@@ -1014,6 +1014,19 @@ export class Controller {
   }
 
   /**
+   * The harness that files in the open library, by name: the one its `file_harness` names, else the selected one
+   * (`selectedHarness`). Null as that one is, and when `file_harness` names an agent that isn't there: the filing says so.
+   */
+  private filingHarness(): string | null {
+    try {
+      const settings = this.vault ? loadSettings(this.vault.root) : undefined;
+      return settings ? selectHarness(settings, settings.fileHarness || undefined).name : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * The harness a run that was asked to use `chosen` is for, by name ("claude"): `chosen`, or on "auto" the one selected now
    * (`selectedHarness`). A job that could select none when it was made says "auto"; this is what it ran with, or failed with.
    * Null when there is no agent to name.
@@ -3224,12 +3237,13 @@ export class Controller {
       return;
     }
     const now = Date.now();
+    const filer = this.filingHarness();
     this.beginFiling({
       capturePath,
       text,
       transcribedIn,
-      agent: this.agentName(),
-      harness: this.selectedHarness() ?? "auto",
+      agent: filer ? harnessName(filer) : "your agent",
+      harness: filer ?? "auto",
       abort: new AbortController(),
       edited: false,
       rows: [],
@@ -3477,7 +3491,7 @@ export class Controller {
     try {
       [outcome] = await this.withRun(
         async (signal) =>
-          (await this.librarian(job.harness)).file([job.capturePath], { signal, progress, pendingShelves: this.pendingShelvesOf(library?.root), ...(steps ? { steps } : {}) }),
+          (await this.librarian(job.harness)).file([job.capturePath], { signal, progress, pendingShelves: this.pendingShelvesOf(library?.root), ...(steps ? { steps } : {}), ...(job.harness === "auto" ? {} : { harness: job.harness }) }),
         job.abort,
       );
     } catch (error) {
