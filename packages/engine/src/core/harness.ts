@@ -93,6 +93,8 @@ export interface HarnessSpec {
   interactive: (vault: string, model: string | null) => string[];
   readsOutputFile?: boolean;
   experimental?: boolean;
+  /** A custom command that runs its own model on this Mac (`CustomHarness.local`): no private model's route applies to it. */
+  local?: boolean;
   /** Whether a run's stdout is Claude Code's stream-json, which a `ClaudeStream` reads as it arrives. */
   streams?: boolean;
   /** The agent's own sign-in status command, when it has one. */
@@ -109,6 +111,7 @@ export class Harness {
   readonly binary: string;
   readonly readsOutputFile: boolean;
   readonly experimental: boolean;
+  readonly local: boolean;
   readonly streams: boolean;
   readonly signIn: SignInCheck | undefined;
   readonly guard: boolean;
@@ -120,6 +123,7 @@ export class Harness {
     this.binary = spec.binary;
     this.readsOutputFile = spec.readsOutputFile ?? false;
     this.experimental = spec.experimental ?? false;
+    this.local = spec.local ?? false;
     this.streams = spec.streams ?? false;
     this.signIn = spec.signIn;
     this.guard = spec.guard ?? false;
@@ -290,6 +294,7 @@ export function customHarness(spec: CustomHarness): Harness {
     binary: spec.headless[0] ?? "",
     headless: (prompt, vault) => fill(spec.headless, prompt, vault),
     interactive: (vault) => fill(spec.interactive, "", vault),
+    local: spec.local ?? false,
   });
 }
 
@@ -413,7 +418,8 @@ export async function runHeadless(harness: Harness, prompt: string, vault: strin
     const settings = guard ? guardSettings(vault, guard.hook) : null;
     // A private model sends the run to the person's own server: the route says how, in files under this run's folder.
     let route: PrivateRoute | null = null;
-    if (options.private?.enabled) {
+    // A command that runs its own model on this Mac needs no route, and is the one custom command a private library runs.
+    if (options.private?.enabled && !harness.local) {
       let target = options.private;
       let appKey = options.privateKey ?? null;
       if (target.source === "hosted") {

@@ -40,3 +40,7 @@ interactive = ["my-filer"]
 
 Every capture is then filed by `my-filer`, in the evening review too. A failure card's "File it with …
 now" still files that one note with the agent you pick. Leave `file_harness` empty to file with `harness`.
+
+In a library that uses a private model, Avanzel runs only the agents it can point at that model, and
+refuses any other command, since nothing says where it sends what it reads. A command that runs its
+own model on this Mac says so with `local = true` in its `[harnesses.…]` table, and is then allowed.

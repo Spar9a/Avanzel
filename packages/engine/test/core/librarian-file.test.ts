@@ -90,6 +90,22 @@ describe("file_harness", () => {
     expect(runs().map((run) => run.argv.includes("--as-filer"))).toEqual([false]);
   });
 
+  it("in a library that uses a private model, files only with a command marked as running on this Mac", async () => {
+    const privately = (local: boolean) => {
+      const settings = withFiler();
+      return { ...settings, private: { ...settings.private, enabled: true, source: "hosted" as const }, harnesses: { ...settings.harnesses, filer: { ...settings.harnesses.filer!, local } } };
+    };
+    librarian = new Librarian(vault, privately(false), { clock: () => NOW });
+    librarian.captureText("Build a tiny greenhouse");
+    const refused = await only(librarian.file());
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toMatch(/can't run against a private model/);
+    const runs = recordRuns();
+    librarian = new Librarian(vault, privately(true), { clock: () => NOW });
+    expect((await only(librarian.file())).ok).toBe(true);
+    expect(runs().map((run) => run.argv.includes("--as-filer"))).toEqual([true]);
+  });
+
   it("says so when the agent it names is not there", async () => {
     librarian = new Librarian(vault, fakeSettings({ fileHarness: "missing" }), { clock: () => NOW });
     librarian.captureText("Build a tiny greenhouse");

@@ -36,6 +36,12 @@ export interface CustomHarness {
   name: string;
   headless: string[];
   interactive: string[];
+  /**
+   * The command runs its own model on this Mac and sends the library nowhere (`local = true`). Only such a command may run
+   * in a library that uses a private model: the route to the private model is for the agents Avanzel knows, and any other
+   * command is refused there, since nothing says where it sends what it reads.
+   */
+  local?: boolean;
 }
 
 /** The `[voice]` table. */
@@ -219,7 +225,7 @@ function renderConfig(settings: Settings): string {
     harnesses: Object.entries(settings.harnesses)
       .map(
         ([name, spec]) =>
-          `\n[harnesses.${tomlKey(name)}]\nheadless = ${tomlArray(spec.headless)}\ninteractive = ${tomlArray(spec.interactive)}\n`,
+          `\n[harnesses.${tomlKey(name)}]\nheadless = ${tomlArray(spec.headless)}\ninteractive = ${tomlArray(spec.interactive)}\n${spec.local ? "local = true\n" : ""}`,
       )
       .join(""),
   });
@@ -303,7 +309,8 @@ function parseSettings(data: Table, path: string): Settings {
       if (!headless.some((part) => part.includes("{prompt}"))) {
         throw new AvanzelError(`${path}: \`harnesses.${name}.headless\` must contain a {prompt} placeholder`);
       }
-      return [name, { name, headless, interactive: stringList(spec, "interactive", path, `harnesses.${name}.`) }];
+      const local = booleanValue(spec, "local", false, path, `harnesses.${name}.`);
+      return [name, { name, headless, interactive: stringList(spec, "interactive", path, `harnesses.${name}.`), ...(local ? { local } : {}) }];
     }),
   );
   const privateData = table(data, "private", path);

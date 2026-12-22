@@ -73,4 +73,5 @@ ${shelves}
 # [harnesses.my-agent]
 # headless = ["my-agent", "run", "{prompt}"]
 # interactive = ["my-agent"]
+# local = true   # it runs its own model on this Mac: allowed in a library that uses a private model
 ${harnesses}
