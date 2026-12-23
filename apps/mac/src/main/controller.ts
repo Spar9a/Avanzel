@@ -156,7 +156,7 @@ import { CallVoices, type Embedder } from "./call-voices.ts";
 import { voiceAskLine } from "../shared/voices.ts";
 import { CallOffer, callAppName, type OfferedApp, type OfferHost } from "./call-offer.ts";
 import { CallTap } from "./calltap.ts";
-import { cleanSpeechModel, fakeCallTranscriber, fakeTranscript, patchedSettings } from "./dictionary-settings.ts";
+import { cleanSpeechModel, fakeCallTranscriber, fakeTranscript, patchedSettings, withoutHostedModel } from "./dictionary-settings.ts";
 import { TranscriberCache } from "./transcriber-cache.ts";
 import { browserWindow, frontContext } from "./front-app.ts";
 import { electronClipboard } from "./cursor-clipboard.ts";
@@ -6716,6 +6716,7 @@ export class Controller {
             inbox: exists ? vault.pending().length : 0,
             shelves: counts,
             harness: settings?.harness ?? "auto",
+            fileHarness: settings?.fileHarness ?? "",
             models: settings?.models ?? {},
             ...privateInfo(settings, selected, this.hosted.info()),
             privateKeySaved: this.privateKeys.has(),
@@ -6739,6 +6740,7 @@ export class Controller {
               inbox: 0,
               shelves: {},
               harness: "auto",
+              fileHarness: "",
               models: {},
               ...privateInfo(null, null),
               privateKeySaved: this.privateKeys.has(),
@@ -6999,9 +7001,21 @@ export class Controller {
     return this.snapshot();
   }
 
-  /** Deletes the hosted model `id` and its server from this Mac. */
+  /**
+   * Deletes the hosted model `id` and its server from this Mac. The open library, if it files with Avanzel's own librarian and this was
+   * its model, files with its agent again (`withoutHostedModel`): Settings → Agents' switch turns off.
+   */
   async removeHosted(id: string): Promise<SettingsSnapshot> {
     await this.hosted.remove(id);
+    const vault = this.vault;
+    if (vault) {
+      await this.enqueue(async () => {
+        const settings = loadSettings(vault.root);
+        const after = withoutHostedModel(settings, id);
+        if (after !== settings) saveSettings(vault.root, after);
+      });
+      this.broadcast();
+    }
     return this.snapshot();
   }
 

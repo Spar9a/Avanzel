@@ -1,16 +1,19 @@
 // Settings → Agents: every agent Avanzel knows, listed as setup lists them, with what its check found under its name. Use makes an
 // agent the one that files and answers, and an agent this Mac doesn't have offers its install command, where it has one. The last row
 // hands the choice back to Avanzel, one Check agents asks all of them again, and the agent in use names its model: picked from a list for
-// an agent that lists its models (Codex, OpenCode) or whose aliases Avanzel knows (Claude Code), typed for any other. Each control applies at once. The pane needs a library: without one the shell
+// an agent that lists its models (Codex, OpenCode) or whose aliases Avanzel knows (Claude Code), typed for any other. A switch under them
+// files with Avanzel's own model instead, once it is downloaded. Each control applies at once. The pane needs a library: without one the shell
 // draws NoLibrary in its place. Under them, "Your other agents" lets the owner's other agents (Claude Code in their projects, Cursor,
 // Codex…) use the library through Avanzel's MCP server, and sets each one up: a button for Claude Code, a snippet to copy for the rest.
-import { Actions, Button, ChoiceRow, Group, GroupReveal, GroupRow, Notice, Progress, Row, Stack, Switch, Text, TextField } from "@avanzel/ui";
+import { Actions, Badge, Button, ChoiceRow, Group, GroupReveal, GroupRow, Notice, Progress, Row, Stack, Switch, Text, TextField } from "@avanzel/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { harnessName } from "../../../main/jobs.ts";
 import {
   AGENT_INSTALLS,
   HOSTED_AGENTS,
+  hostedModelProblem,
   isAgentProblem,
+  OWN_LIBRARIAN,
   PRIVATE_AGENTS,
   PRIVATE_API_LABELS,
   type AgentInstall,
@@ -33,6 +36,9 @@ import {
   mcpClientDescription,
   OTHER_AGENTS_NOTE,
   OTHER_AGENTS_SWITCH,
+  OWN_MODEL_STOPPED,
+  OWN_MODEL_SWITCH,
+  ownModelLine,
 } from "../copy.ts";
 import { attemptChange, PickButton, type PaneProps } from "../parts.tsx";
 
@@ -253,6 +259,48 @@ function HostedControls({ info, act }: { info: HostedModelInfo; act: (run: () =>
     case "error":
       return <Button size="small" variant="secondary" onClick={() => act(() => api.downloadHosted(info.id))}>{state.resumable ? "Continue" : "Try again"}</Button>;
   }
+}
+
+interface OwnModelGroupProps extends Pick<PaneProps, "onChange" | "attempt"> {
+  lib: LibraryInfo;
+  /** Avanzel's own filing model, as this Mac has it. */
+  model: HostedModelInfo;
+}
+
+/**
+ * Filing with Avanzel's own model: a switch that files the library's thoughts with its librarian (`file_harness = "librarian"`), and
+ * under it the model, downloaded and removed as the private model's is. The switch can be turned on once the model is here and this
+ * Mac can run it, and off at any time: off empties `file_harness`, and on replaces an agent named there by hand, which the switch's
+ * line names meanwhile. While it is on and the model can't run (a config.toml from another Mac), a Notice says filing stops.
+ */
+function OwnModelGroup({ lib, model, onChange, attempt }: OwnModelGroupProps): ReactNode {
+  const on = lib.fileHarness === OWN_LIBRARIAN.harness;
+  const problem = hostedModelProblem(model);
+  const act = (run: () => Promise<SettingsSnapshot>) => void attemptChange({ onChange, attempt }, run);
+  return (
+    <>
+      <Group label="Filing">
+        <Switch
+          label={OWN_MODEL_SWITCH}
+          description={ownModelLine(lib.fileHarness)}
+          checked={on}
+          disabled={!on && problem !== null}
+          onChange={(next) => act(() => api.setLibrary({ fileHarness: next ? OWN_LIBRARIAN.harness : "" }))}
+        />
+        {/* Its progress moves all the time: VoiceOver hears where it stands, not each step. */}
+        <GroupRow label={model.label} description={hostedWords(model)} live={model.state.kind !== "downloading"}>
+          {/* One group named for the model, as a ChoiceRow's controls are, so VoiceOver says whose Download it is. */}
+          <div role="group" aria-label={model.label}>
+            <Row gap={8}>
+              <Badge>{model.licence}</Badge>
+              <HostedControls info={model} act={act} />
+            </Row>
+          </div>
+        </GroupRow>
+      </Group>
+      {on && problem && <Notice tone="error" title={problem}>{OWN_MODEL_STOPPED}</Notice>}
+    </>
+  );
 }
 
 interface PrivateGroupProps extends Pick<PaneProps, "onChange" | "attempt"> {
@@ -502,8 +550,8 @@ function OtherAgentsGroup({ snap, onChange, attempt }: Pick<PaneProps, "snap" | 
 }
 
 /**
- * The Agents pane: each agent with its check, the choice of which one files, its model or a private model to run it against, and the
- * owner's other agents.
+ * The Agents pane: each agent with its check, the choice of which one files, Avanzel's own model to file with instead, the agent's model
+ * or a private model to run it against, and the owner's other agents.
  */
 export function Agents(props: PaneProps): ReactNode {
   const { snap, onChange, attempt } = props;
@@ -525,6 +573,7 @@ export function Agents(props: PaneProps): ReactNode {
 
   const use = (harness: string) => attemptChange(props, () => api.setLibrary({ harness }));
   const installed = snap.harnesses.filter((agent) => agent.available);
+  const ownModel = snap.hosted.find((entry) => entry.id === OWN_LIBRARIAN.model);
   // Busy for what the person asked. The sign-in reads the pane makes as it opens don't hold the button up: a press meanwhile leaves those to finish and asks the others.
   const checking = asked && installed.some((agent) => agent.status?.kind === "checking");
   // Each installed agent, one by one, as a press of it alone was: a check that can't start is told, and the others still run.
@@ -571,6 +620,7 @@ export function Agents(props: PaneProps): ReactNode {
           <Button size="small" variant="secondary" busy={checking} onClick={checkAll}>Check agents</Button>
         </Actions>
       )}
+      {ownModel && <OwnModelGroup lib={lib} model={ownModel} onChange={onChange} attempt={attempt} />}
       <PrivateGroup key={lib.private.enabled ? "private" : "own"} lib={lib} inUse={inUse} harnesses={snap.harnesses} hosted={snap.hosted} onChange={onChange} attempt={attempt} />
       {inUse && !lib.private.enabled && (
         <ModelGroup

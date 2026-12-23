@@ -19,6 +19,10 @@ Calls use one more model, 29.6 MB, downloaded at the first call, to name the per
 [sherpa-onnx's ONNX export](https://huggingface.co/csukuangfj/speaker-embedding-models), pinned and checked the same
 way. It turns a voice into numbers to compare; it doesn't hear words.
 
+Filing with Avanzel's own model (Settings → Agents, see [Agents](agents.md)) downloads Avanzel librarian,
+3.2 GB: a fine-tune of Qwen3.5-4B (Apache-2.0) that files thoughts in English and Russian, published at
+[aksimemor/avanzel](https://huggingface.co/aksimemor/avanzel) and pinned and checked the same way.
+
 Recordings longer than 25 s are cut at pauses with the Silero VAD, and heard in pieces of up to 25 s. Prefer another engine (whisper.cpp, mlx-whisper)?
 Use the command backend:
 

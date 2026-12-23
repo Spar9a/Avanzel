@@ -134,9 +134,13 @@ describe("what is on this Mac", () => {
   });
 
   it("warns, in plain words, when the Mac has too little memory, and says nothing when it has enough", () => {
-    const tiny = model("x");
+    const tiny = model("x", { instead: "Use your own server instead." });
     expect(hostedMemoryProblem(tiny, 6_000_000_000)).toBe("This Mac has 6 GB of memory and Tiny needs about 4 GB free while it runs. Use your own server instead.");
     expect(hostedMemoryProblem(tiny, 8_000_000_000)).toBeNull();
+    // A model with nothing to do instead, as the filing model, which no server of your own stands in for, says only what is wrong.
+    expect(hostedMemoryProblem(model("x"), 6_000_000_000)).toBe("This Mac has 6 GB of memory and Tiny needs about 4 GB free while it runs.");
+    expect(hostedMemoryProblem(HOSTED_MODELS[0]!, 4e9)).toMatch(/Qwen3\.5-4B needs about 5 GB free while it runs\. Use your own server instead\.$/);
+    expect(hostedMemoryProblem(HOSTED_MODELS.find((entry) => entry.id === LIBRARIAN_MODEL)!, 4e9)).toMatch(/Avanzel librarian needs about 5 GB free while it runs\.$/);
     expect(hostedMemoryProblem(HOSTED_MODELS[0]!, 8 * 2 ** 30)).toBeNull(); // an 8 GB Mac runs Qwen3.5-4B
   });
 });

@@ -3,6 +3,8 @@ import {
   AvanzelError,
   applyDictionary,
   hostedModel,
+  LIBRARIAN,
+  LIBRARIAN_MODEL,
   MAX_DICTIONARY_ENTRIES,
   MAX_DICTIONARY_LINE_LENGTH,
   parseDictionary,
@@ -87,6 +89,7 @@ export function patchedSettings(settings: Settings, patch: LibraryPatch): Settin
   return {
     ...settings,
     ...(patch.harness !== undefined ? { harness: patch.harness } : {}),
+    ...(patch.fileHarness !== undefined ? { fileHarness: patch.fileHarness.trim() } : {}),
     ...(patch.models !== undefined ? { models: patch.models } : {}),
     ...(patch.private !== undefined ? { private: cleanPrivate({ ...settings.private, ...patch.private }) } : {}),
     ...(patch.timeoutSeconds !== undefined ? { timeoutSeconds: patch.timeoutSeconds } : {}),
@@ -97,6 +100,14 @@ export function patchedSettings(settings: Settings, patch: LibraryPatch): Settin
     },
     dictation,
   };
+}
+
+/**
+ * `settings` once hosted model `id` is gone from this Mac: a library that files with Avanzel's own librarian, whose model it was, files
+ * with its agent again (`file_harness` empty). Otherwise `settings` itself.
+ */
+export function withoutHostedModel(settings: Settings, id: string): Settings {
+  return id === LIBRARIAN_MODEL && settings.fileHarness === LIBRARIAN.name ? { ...settings, fileHarness: "" } : settings;
 }
 
 /**

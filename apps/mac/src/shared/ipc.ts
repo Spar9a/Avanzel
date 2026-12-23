@@ -683,6 +683,11 @@ export interface LibraryInfo {
   inbox: number;
   shelves: Record<string, number>;
   harness: string;
+  /**
+   * config.toml's `file_harness`: the agent that files captures in place of `harness`. "" files with `harness`; `OWN_LIBRARIAN.harness`
+   * files with Avanzel's own model (Settings → Agents' switch); any other name is an agent the owner set by hand.
+   */
+  fileHarness: string;
   models: Record<string, string>;
   /** config.toml's `[private]`: a model of the person's own, which the agent above is run against when it is on. */
   private: PrivateInfo;
@@ -769,6 +774,18 @@ export interface HostedModelInfo {
     | { kind: "error"; message: string; resumable: boolean };
 }
 
+/** Why hosted model `info` can't run here now: this Mac's memory, or that it isn't downloaded yet; null once it can. */
+export function hostedModelProblem(info: HostedModelInfo): string | null {
+  if (info.problem) return info.problem;
+  return info.state.kind === "ready" ? null : `${info.label} isn't downloaded yet.`;
+}
+
+/**
+ * Avanzel's own librarian: the built-in agent that only files, as `file_harness` names it, and the hosted model it runs on. The engine's
+ * `LIBRARIAN.name` and `LIBRARIAN_MODEL`, which a test keeps in step.
+ */
+export const OWN_LIBRARIAN = { harness: "librarian", model: "avanzel-librarian" } as const;
+
 /** What each kind of server is called in Settings. */
 export const PRIVATE_API_LABELS: Readonly<Record<PrivateInfo["api"], string>> = {
   chat: "OpenAI chat completions",
@@ -779,6 +796,8 @@ export const PRIVATE_API_LABELS: Readonly<Record<PrivateInfo["api"], string>> = 
 /** What Settings changes in the library's config.toml (`setLibrary`); a key left out keeps its value. */
 export interface LibraryPatch {
   harness?: string;
+  /** `file_harness`: `OWN_LIBRARIAN.harness` or "" (Settings → Agents' switch), or another agent's name. */
+  fileHarness?: string;
   models?: Record<string, string>;
   /** Fields of `[private]` to change; the others keep their values. */
   private?: Partial<PrivateInfo>;

@@ -28,6 +28,8 @@ export interface HostedModel {
   file: { repo: string; revision: string; name: string; size: number; sha256: string };
   /** How much memory the model needs while the server runs, with its context, in bytes. A guess to warn a small Mac with. */
   memory: number;
+  /** What a Mac with too little memory for it can do instead, as a sentence (`hostedMemoryProblem`); none when there is nothing else. */
+  instead?: string;
   /** The context the server is started with, which the agent is told. */
   contextWindow: number;
   /** A chat template to load in place of the one inside the model file, when that one refuses what agents send. */
@@ -60,6 +62,7 @@ export const HOSTED_MODELS: readonly HostedModel[] = [
       sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
     },
     memory: 5_000_000_000,
+    instead: "Use your own server instead.",
     contextWindow: 65_536,
     chatTemplate: QWEN35_TEMPLATE,
     serverArgs: LIGHT,
@@ -234,7 +237,8 @@ export function removeHosted(dir: string, model: HostedModel): void {
 export function hostedMemoryProblem(model: HostedModel, totalMemory: number): string | null {
   if (totalMemory >= model.memory * 1.6) return null;
   const gb = (bytes: number) => `${Math.round(bytes / 1e9)} GB`;
-  return `This Mac has ${gb(totalMemory)} of memory and ${model.label} needs about ${gb(model.memory)} free while it runs. Use your own server instead.`;
+  const problem = `This Mac has ${gb(totalMemory)} of memory and ${model.label} needs about ${gb(model.memory)} free while it runs.`;
+  return model.instead ? `${problem} ${model.instead}` : problem;
 }
 
 /** Where a started server can be reached. */

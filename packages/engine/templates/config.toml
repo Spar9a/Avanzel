@@ -4,7 +4,8 @@
 # claude, codex, opencode, cursor-agent, gemini. Or name one, or a custom harness below.
 harness = ${harness}
 
-# A different agent for filing captures only, by name: a custom harness below, such as a small model made for filing.
+# A different agent for filing captures only, by name: "librarian" is Avanzel's own filing model, on this Mac (Settings →
+# Agents → File with Avanzel's own model), or name a custom harness below, such as a small model of your own made for filing.
 # Asking, reviews and studying keep the agent above. Leave it empty to file with the agent above.
 file_harness = ${file_harness}
 

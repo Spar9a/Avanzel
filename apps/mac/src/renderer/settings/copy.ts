@@ -3,10 +3,12 @@
 // scheduled review's schedule, last run and kind, with the checks its editor makes and what a failed save says, and what
 // the window says of a change main refused, and what the Updates group says of Avanzel's own update.
 import { SHELVES } from "@avanzel/ui";
+import { harnessName } from "../../main/jobs.ts";
 import { prettyAccelerator } from "../../main/shortcuts.ts";
 import {
   DICTATION_PAGE,
   noSuchReview,
+  OWN_LIBRARIAN,
   type DictationKey,
   type DictationPermissionState,
   type PickOption,
@@ -374,6 +376,23 @@ export function leavesThisMacLine(voice: SettingsSnapshot["voice"], agentAccess 
     ? `${line} The agents you connect under Agents can read your library, unfiled captures and call notes included, and what they read goes to their providers.`
     : line;
 }
+
+/** Settings → Agents' switch that files the library's thoughts with Avanzel's own model (`file_harness = "librarian"`). */
+export const OWN_MODEL_SWITCH = "File with Avanzel's own model";
+
+/**
+ * What that switch says under its label, by the library's `file_harness`: what the model does; or, while config.toml names another
+ * agent to file with, set by hand, that this agent files now, and that turning the switch on files with the model in its place.
+ */
+export function ownModelLine(fileHarness: string): string {
+  if (fileHarness === "" || fileHarness === OWN_LIBRARIAN.harness) {
+    return "A small model made only for filing, which runs on this Mac. Thoughts are filed in seconds, in the evening review too. Asking and the weekly review keep your agent.";
+  }
+  return `Your library files with ${harnessName(fileHarness)}, as its config.toml says. Turn this on to file with Avanzel's own model in its place.`;
+}
+
+/** Under the Notice of a switch that is on while its model can't run (`hostedModelProblem` is its title): what is safe meanwhile. */
+export const OWN_MODEL_STOPPED = "Filing stops until this is fixed. Your thoughts wait in the inbox.";
 
 /** Settings → Agents' "Your other agents": what letting them in does. */
 export const OTHER_AGENTS_NOTE =

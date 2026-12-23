@@ -2,7 +2,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import path from "node:path";
 import { defaultSettings, localDate, privateProblem, type Settings } from "@avanzel/engine";
-import { type FiledPage, HOSTED_AGENTS, type HostedModelInfo, type LibraryInfo } from "../shared/ipc.ts";
+import { type FiledPage, HOSTED_AGENTS, type HostedModelInfo, hostedModelProblem, type LibraryInfo } from "../shared/ipc.ts";
 import { pageName, WIKILINK } from "../shared/wikilinks.ts";
 import { answerSources } from "./setup-model.ts";
 
@@ -62,9 +62,7 @@ function problemOf(model: Settings["private"], agent: string, hosted: readonly H
   if (model.source !== "hosted") return privateProblem(model, agent);
   if (!HOSTED_AGENTS.includes(agent)) return "This agent can't run a model on this Mac. Use pi, OpenCode, Claude Code or Codex.";
   const info = hosted.find((entry) => entry.id === model.hostedModel);
-  if (!info) return "Avanzel doesn't host that model.";
-  if (info.problem) return info.problem;
-  return info.state.kind === "ready" ? null : `${info.label} isn't downloaded yet.`;
+  return info ? hostedModelProblem(info) : "Avanzel doesn't host that model.";
 }
 
 /**

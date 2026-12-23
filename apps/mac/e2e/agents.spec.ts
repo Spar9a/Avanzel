@@ -348,6 +348,70 @@ test("a model Avanzel hosts is downloaded in Settings, chosen, run by its own se
   stand.close();
 });
 
+/** Settings → Agents' switch that files with Avanzel's own model. */
+const ownModelSwitch = (settings: Page) => settings.getByRole("switch", { name: "File with Avanzel's own model", exact: true });
+
+test("Avanzel's own model is downloaded in Settings, turned on to file, and off again by its switch or by Remove download", async () => {
+  const stand = await hostedStand();
+  const library = await makeLibrary();
+  const app = await launch({ AVANZEL_LIBRARY: library, ...stand.env });
+  const settings = await openSettings(app, "Agents");
+  const toggle = ownModelSwitch(settings);
+  const row = settingsRow(settings, "Avanzel librarian");
+  await expect(row.getByText("Apache 2.0", { exact: true })).toBeVisible();
+  await expect(row.getByText(/Runs on this Mac only, and works offline\./)).toBeVisible();
+  // Off, and it can't be turned on until its model is here.
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).toBeDisabled();
+
+  await row.getByRole("button", { name: /^Download/ }).click();
+  await expect(row.getByRole("button", { name: "Remove download", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(toggle).toBeEnabled();
+
+  // On, the library files with the librarian; off, with its agent again.
+  await toggle.click();
+  await expect.poll(() => loadSettings(library).fileHarness).toBe("librarian");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  expect(loadSettings(library).harness).toBe("fake");
+  await toggle.click();
+  await expect.poll(() => loadSettings(library).fileHarness).toBe("");
+
+  // Remove download, while it is on, takes the model away and turns the switch off.
+  await toggle.click();
+  await expect.poll(() => loadSettings(library).fileHarness).toBe("librarian");
+  await row.getByRole("button", { name: "Remove download", exact: true }).click();
+  await expect.poll(() => loadSettings(library).fileHarness).toBe("");
+  await expect(row.getByRole("button", { name: /^Download/ })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).toBeDisabled();
+  await app.close();
+  stand.close();
+});
+
+test("the switch names an agent set by hand to file with, and says filing stops while it is on without its model", async () => {
+  const library = await makeLibrary();
+  saveSettings(library, { ...loadSettings(library), fileHarness: "my-filer" });
+  const app = await launch({ AVANZEL_LIBRARY: library });
+  const settings = await openSettings(app, "Agents");
+  const toggle = ownModelSwitch(settings);
+  await expect(settings.getByText("Your library files with my-filer, as its config.toml says.", { exact: false })).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+
+  // A config.toml from another Mac: on, with no model here. The switch is on, the row offers Download, and a Notice says filing stops.
+  await call(app, "setLibrarySettings", { fileHarness: "librarian" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(settingsRow(settings, "Avanzel librarian").getByRole("button", { name: /^Download/ })).toBeVisible();
+  await expect(settings.getByText("Avanzel librarian isn't downloaded yet.", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Filing stops until this is fixed. Your thoughts wait in the inbox.", { exact: true })).toBeVisible();
+
+  // It can be turned off all the same, and the Notice goes with it.
+  await toggle.click();
+  await expect.poll(() => loadSettings(library).fileHarness).toBe("");
+  await expect(settings.getByText("Avanzel librarian isn't downloaded yet.", { exact: true })).toHaveCount(0);
+  await expect(toggle).toBeDisabled();
+  await app.close();
+});
+
 test("the private model's key is generated or pasted, kept by the app and never in the library, copied to give the server, and removed", async () => {
   const library = await makeLibrary();
   saveSettings(library, {

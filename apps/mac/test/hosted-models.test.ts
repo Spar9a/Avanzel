@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { patchedSettings } from "../src/main/dictionary-settings.ts";
 import { HostedModels } from "../src/main/hosted.ts";
 import { privateInfo } from "../src/main/library-info.ts";
-import { HOSTED_AGENTS, type HostedModelInfo } from "../src/shared/ipc.ts";
+import { HOSTED_AGENTS, type HostedModelInfo, OWN_LIBRARIAN } from "../src/shared/ipc.ts";
 
 const sha = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 const root = () => mkdtempSync(path.join(tmpdir(), "avz-hosted-"));
@@ -56,6 +56,7 @@ async function stub(over: { weights?: string; hold?: boolean } = {}): Promise<{ 
 }
 
 const qwen = (models: HostedModels): HostedModelInfo => models.info().find((entry) => entry.id === "qwen3.5-4b")!;
+const librarian = (models: HostedModels): HostedModelInfo => models.info().find((entry) => entry.id === OWN_LIBRARIAN.model)!;
 
 describe("the shared agent list for the hosted model", () => {
   it("is the engine's, so Settings offers the agents the engine runs", () => {
@@ -105,6 +106,28 @@ describe("HostedModels", () => {
     models.download("qwen3.5-4b"); // a second press starts nothing more
     models.cancel("qwen3.5-4b");
     await vi.waitFor(() => expect(qwen(models).state.kind).toBe("missing"), { timeout: 5000 });
+  });
+
+  it("lists Avanzel's own filing model beside it, not downloaded, with the bytes a download fetches and its licence", () => {
+    const models = new HostedModels(root(), () => {}, { AVANZEL_TEST: "0" }, () => 16e9);
+    const info = librarian(models);
+    expect(info).toMatchObject({ label: "Avanzel librarian", licence: "Apache 2.0", problem: null });
+    expect(info.state.kind === "missing" && info.state.bytes).toBeGreaterThan(3_100_000_000);
+  });
+
+  it("says why a Mac with too little memory can't run the filing model, and offers no server of the person's own in its place", () => {
+    const small = new HostedModels(root(), () => {}, {}, () => 4e9);
+    expect(librarian(small).problem).toBe("This Mac has 4 GB of memory and Avanzel librarian needs about 5 GB free while it runs.");
+  });
+
+  it("downloads the filing model as it does Qwen3.5-4B, leaves Qwen3.5-4B be, and removes it again", async () => {
+    const { env } = await stub();
+    const models = new HostedModels(root(), () => {}, env, () => 16e9);
+    models.download(OWN_LIBRARIAN.model);
+    await vi.waitFor(() => expect(librarian(models).state.kind).toBe("ready"), { timeout: 5000 });
+    expect(qwen(models).state.kind).toBe("missing");
+    await models.remove(OWN_LIBRARIAN.model);
+    expect(librarian(models).state.kind).toBe("missing");
   });
 
   it("reports a download that failed in the words of the failure, and tries again from the same place", async () => {
