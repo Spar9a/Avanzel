@@ -402,7 +402,7 @@ test("the switch names an agent set by hand to file with, and says filing stops 
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect(settingsRow(settings, "Avanzel librarian").getByRole("button", { name: /^Download/ })).toBeVisible();
   await expect(settings.getByText("Avanzel librarian isn't downloaded yet.", { exact: true })).toBeVisible();
-  await expect(settings.getByText("Filing stops until this is fixed. Your thoughts wait in the inbox.", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Filing stops until the model can run on this Mac, or until you turn this off. Your thoughts wait in the inbox.", { exact: true })).toBeVisible();
 
   // It can be turned off all the same, and the Notice goes with it.
   await toggle.click();

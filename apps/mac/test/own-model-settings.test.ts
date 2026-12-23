@@ -19,9 +19,15 @@ describe("Avanzel's own librarian, as Settings names it", () => {
 
 describe("what the switch says", () => {
   it("says what the model does while the library files with its agent, and while it files with the model", () => {
-    const line = "A small model made only for filing, which runs on this Mac. Thoughts are filed in seconds, in the evening review too. Asking and the weekly review keep your agent.";
+    const line =
+      "A small model made only for filing, which runs on this Mac. It files each thought as it comes, and in the evening review. Everything else, such as asking and the weekly review, stays with your agent.";
     expect(ownModelLine("")).toBe(line);
     expect(ownModelLine("librarian")).toBe(line);
+  });
+
+  it("says how to turn it on while it can't be turned on yet, and not once it is on", () => {
+    expect(ownModelLine("", false)).toMatch(/stays with your agent\. Download it below to turn this on\.$/);
+    expect(ownModelLine("librarian", false)).not.toMatch(/Download it below/);
   });
 
   it("names an agent set by hand in config.toml, as a person reads it, and says turning it on files with the model in its place", () => {

@@ -279,10 +279,10 @@ function OwnModelGroup({ lib, model, onChange, attempt }: OwnModelGroupProps): R
   const act = (run: () => Promise<SettingsSnapshot>) => void attemptChange({ onChange, attempt }, run);
   return (
     <>
-      <Group label="Filing">
+      <Group label="Avanzel's own model">
         <Switch
           label={OWN_MODEL_SWITCH}
-          description={ownModelLine(lib.fileHarness)}
+          description={ownModelLine(lib.fileHarness, problem === null)}
           checked={on}
           disabled={!on && problem !== null}
           onChange={(next) => act(() => api.setLibrary({ fileHarness: next ? OWN_LIBRARIAN.harness : "" }))}

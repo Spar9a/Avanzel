@@ -384,15 +384,21 @@ export const OWN_MODEL_SWITCH = "File with Avanzel's own model";
  * What that switch says under its label, by the library's `file_harness`: what the model does; or, while config.toml names another
  * agent to file with, set by hand, that this agent files now, and that turning the switch on files with the model in its place.
  */
-export function ownModelLine(fileHarness: string): string {
+export function ownModelLine(fileHarness: string, canTurnOn = true): string {
   if (fileHarness === "" || fileHarness === OWN_LIBRARIAN.harness) {
-    return "A small model made only for filing, which runs on this Mac. Thoughts are filed in seconds, in the evening review too. Asking and the weekly review keep your agent.";
+    const what =
+      "A small model made only for filing, which runs on this Mac. It files each thought as it comes, and in the evening review. Everything else, such as asking and the weekly review, stays with your agent.";
+    // A switch that can't be turned on yet says why: a disabled switch is skipped by the keyboard, so this line is all there is.
+    return canTurnOn || fileHarness !== "" ? what : `${what} Download it below to turn this on.`;
   }
   return `Your library files with ${harnessName(fileHarness)}, as its config.toml says. Turn this on to file with Avanzel's own model in its place.`;
 }
 
-/** Under the Notice of a switch that is on while its model can't run (`hostedModelProblem` is its title): what is safe meanwhile. */
-export const OWN_MODEL_STOPPED = "Filing stops until this is fixed. Your thoughts wait in the inbox.";
+/**
+ * Under the Notice of a switch that is on while its model can't run (`hostedModelProblem` is its title): what is safe meanwhile,
+ * and the way out that is always there, which is the switch itself.
+ */
+export const OWN_MODEL_STOPPED = "Filing stops until the model can run on this Mac, or until you turn this off. Your thoughts wait in the inbox.";
 
 /** Settings → Agents' "Your other agents": what letting them in does. */
 export const OTHER_AGENTS_NOTE =
