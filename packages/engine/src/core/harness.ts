@@ -16,6 +16,7 @@ import { ClaudeStream, type RateLimit, type ToolStep } from "./claude-stream.ts"
 import type { CustomHarness, Env, Settings } from "./config.ts";
 import { guardSettings, serveGuard, type Guard } from "./guard-hook.ts";
 import type { HostedProvider } from "./hosted-model.ts";
+import { runOwnLibrarian } from "./own-librarian/file.ts";
 import { apiName, apiOf, HOSTED_HARNESSES, privateHarnesses, privateProblem, privateRoute, type PrivateModel, type PrivateRoute } from "./private-model.ts";
 import { which } from "./proc.ts";
 import { tailKeeper } from "./tail.ts";
@@ -33,6 +34,7 @@ const AGENT_NAMES: Readonly<Record<string, string>> = {
   "cursor-agent": "Cursor Agent",
   gemini: "Gemini CLI",
   pi: "pi",
+  librarian: "Avanzel librarian",
 };
 
 /** `harness`'s name as a person reads it: "Claude Code" for "claude". A harness of the library's own goes by its own name. */
@@ -86,6 +88,14 @@ export interface SignInCheck {
   signedIn(output: string, exitCode: number): boolean | null;
 }
 
+/** What an agent that runs in this process (`HarnessSpec.run`) is given besides the prompt and the library. */
+export interface InProcessOptions {
+  /** Stops the run: the run's own cancel, or its time running out. */
+  signal: AbortSignal;
+  /** The server of Avanzel's own filing model (`RunOptions.ownModel`). */
+  ownModel: HostedProvider | null;
+}
+
 export interface HarnessSpec {
   name: string;
   binary: string;
@@ -95,6 +105,12 @@ export interface HarnessSpec {
   experimental?: boolean;
   /** A custom command that runs its own model on this Mac (`CustomHarness.local`): no private model's route applies to it. */
   local?: boolean;
+  /**
+   * An agent that runs in this process, not as a command: it is given the prompt and the library, and resolves with its reply.
+   * It fails as a command that exits 1 would; an AvanzelError says it can't run at all, and is thrown as for an agent that
+   * isn't there. The librarian (`LIBRARIAN`) is one.
+   */
+  run?: (prompt: string, vault: string, options: InProcessOptions) => Promise<string>;
   /** Whether a run's stdout is Claude Code's stream-json, which a `ClaudeStream` reads as it arrives. */
   streams?: boolean;
   /** The agent's own sign-in status command, when it has one. */
@@ -112,6 +128,7 @@ export class Harness {
   readonly readsOutputFile: boolean;
   readonly experimental: boolean;
   readonly local: boolean;
+  readonly run: HarnessSpec["run"];
   readonly streams: boolean;
   readonly signIn: SignInCheck | undefined;
   readonly guard: boolean;
@@ -124,13 +141,14 @@ export class Harness {
     this.readsOutputFile = spec.readsOutputFile ?? false;
     this.experimental = spec.experimental ?? false;
     this.local = spec.local ?? false;
+    this.run = spec.run;
     this.streams = spec.streams ?? false;
     this.signIn = spec.signIn;
     this.guard = spec.guard ?? false;
   }
 
   available(): boolean {
-    return which(this.binary) !== null;
+    return this.run !== undefined || which(this.binary) !== null;
   }
 
   headlessArgv(
@@ -184,6 +202,8 @@ export interface RunOptions {
   privateKey?: string | null;
   /** Starts the hosted model's server, for a private model whose source is "hosted" (see hosted-model.ts). */
   hosted?: HostedProvider | null;
+  /** Starts the server of Avanzel's own filing model, for the librarian (`LIBRARIAN`). */
+  ownModel?: HostedProvider | null;
 }
 
 function opt(flag: string, value: string | null): string[] {
@@ -286,6 +306,21 @@ const BUILTINS: Readonly<Record<string, Harness>> = {
   }),
 };
 
+/**
+ * Avanzel's own librarian: a small model tuned only to file captures, which Avanzel runs in this process on a server of its own
+ * (`RunOptions.ownModel`). It files and does nothing else, so it isn't one of the agents a library chooses from (`harnesses`):
+ * `file_harness = "librarian"` names it, and no command has to be installed. It counts as `local`, so a library that uses a
+ * private model files with it too.
+ */
+export const LIBRARIAN = new Harness({
+  name: "librarian",
+  binary: "",
+  headless: () => [],
+  interactive: () => [],
+  local: true,
+  run: runOwnLibrarian,
+});
+
 export function customHarness(spec: CustomHarness): Harness {
   const fill = (parts: readonly string[], prompt: string, vault: string) =>
     parts.map((part) => part.replace(/\{(prompt|vault)\}/g, (_, key: string) => (key === "prompt" ? prompt : vault)));
@@ -348,7 +383,8 @@ export function selectHarness(settings: Settings, requested?: string | null): Ha
         "Cursor Agent (cursor-agent), Gemini CLI (gemini), pi (pi) — or add [harnesses.<name>] to .avanzel/config.toml.",
     );
   }
-  const harness = Object.hasOwn(table, choice) ? table[choice] : undefined;
+  // The librarian is chosen by its name only, and a harness of the library's own by that name comes first.
+  const harness = Object.hasOwn(table, choice) ? table[choice] : choice === LIBRARIAN.name ? LIBRARIAN : undefined;
   if (!harness) {
     throw new NoAgentError(`Unknown harness '${choice}'. Known harnesses: ${Object.keys(table).join(", ")}.`, choice);
   }
@@ -407,6 +443,24 @@ export async function runHeadless(harness: Harness, prompt: string, vault: strin
   if (!isDirectory(vault)) throw new AvanzelError(`No such folder: ${vault}`);
   const cancelled = `${harness.name} was cancelled`;
   if (signal?.aborted) return result(130, "", cancelled);
+  if (harness.run) {
+    // An agent in this process stops on the same signal and time limit as a command, and its failure reads as a command's.
+    const stop = new AbortController();
+    const timedOut = new Error(`${harness.name} timed out after ${timeoutSeconds}s`);
+    const cancel = () => stop.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
+    const timer = setTimeout(() => stop.abort(timedOut), Math.min(timeoutSeconds * 1000, MAX_TIMER_MS));
+    try {
+      return result(0, await harness.run(prompt, vault, { signal: stop.signal, ownModel: options.ownModel ?? null }), "");
+    } catch (error) {
+      if (stop.signal.aborted) return stop.signal.reason === timedOut ? result(124, "", timedOut.message) : result(130, "", cancelled);
+      if (error instanceof AvanzelError) throw error;
+      return result(1, "", error instanceof Error ? error.message : String(error));
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
   const tmp = mkdtempSync(join(tmpdir(), "avanzel-"));
   let guard: Guard | null = null;
   let releaseHosted: (() => void) | null = null;

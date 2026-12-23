@@ -307,6 +307,8 @@ export interface LibrarianOptions {
   privateKey?: () => string | null;
   /** The hosted model's server, for a private model whose source is "hosted". */
   hosted?: HostedProvider | null;
+  /** The server of Avanzel's own filing model, for the librarian (`file_harness = "librarian"`); without it, it can't file. */
+  ownModel?: HostedProvider | null;
 }
 
 /** What one agent run is asked to do. */
@@ -370,16 +372,18 @@ export class Librarian {
   readonly #transcriber: Transcriber | null;
   readonly #privateKey: () => string | null;
   readonly #hosted: HostedProvider | null;
+  readonly #ownModel: HostedProvider | null;
   #harness: Harness | null = null;
   #fileHarness: Harness | null = null;
 
   constructor(
     vault: Vault,
     settings: Settings,
-    { harnessName = null, transcriber = null, clock = () => new Date(), privateKey = () => null, hosted = null }: LibrarianOptions = {},
+    { harnessName = null, transcriber = null, clock = () => new Date(), privateKey = () => null, hosted = null, ownModel = null }: LibrarianOptions = {},
   ) {
     this.#privateKey = privateKey;
     this.#hosted = hosted;
+    this.#ownModel = ownModel;
     this.vault = vault;
     this.#settings = settings;
     this.harnessName = harnessName;
@@ -1662,6 +1666,7 @@ export class Librarian {
           private: this.settings.private,
           privateKey: this.#privateKey(),
           hosted: this.#hosted,
+          ownModel: this.#ownModel,
         });
       } finally {
         // Right after the run, before the guard: what the guard puts back is its own doing, not a step of the agent's.

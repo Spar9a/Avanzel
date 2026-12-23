@@ -22,6 +22,7 @@ import {
   AGENT_BRIEF,
   AvanzelError,
   BUILTIN_ORDER,
+  LIBRARIAN_MODEL,
   Librarian,
   NoAgentError,
   SHELVES,
@@ -986,6 +987,7 @@ export class Controller {
       transcriber: await this.transcriberFor(settings.voice),
       privateKey: () => this.privateKeys.get(),
       hosted: this.hosted.provider(settings.private.hostedModel),
+      ownModel: this.hosted.provider(LIBRARIAN_MODEL),
     });
   }
 
