@@ -10,11 +10,13 @@ import {
   HOSTED_MODELS,
   hostedDownloadSize,
   hostedMemoryProblem,
+  hostedModel,
   type HostedEngine,
   type HostedModel,
   hostedPaths,
   hostedReady,
   HostedServer,
+  LIBRARIAN_MODEL,
   removeHosted,
 } from "../../src/core/hosted-model.ts";
 import { QWEN35_TEMPLATE } from "../../src/core/hosted-templates.ts";
@@ -92,6 +94,21 @@ describe("the hosted model's catalog", () => {
     expect(qwen.chatTemplate).toBe(QWEN35_TEMPLATE);
     expect(QWEN35_TEMPLATE).not.toContain("System message must be at the beginning");
     expect(QWEN35_TEMPLATE).toContain("<|im_start|>system");
+  });
+
+  it("lists Avanzel's own filing model, pinned to its commit, file, size and SHA-256", () => {
+    const librarian = hostedModel(LIBRARIAN_MODEL)!;
+    expect(librarian.label).toBe("Avanzel librarian");
+    expect(librarian.licence).toBe("Apache 2.0");
+    expect(librarian.file).toEqual({
+      repo: "aksimemor/avanzel",
+      revision: "a3fb3293afede839b0a04de4fb05088d45f128c1",
+      name: "avanzel-librarian-r6-Q5_K_M.gguf",
+      size: 3_161_425_792,
+      sha256: "475fc0d19d5ac67d64a9101fafc1975a357e353001ba604da6895f52310051b7",
+    });
+    expect(librarian.contextWindow).toBe(32_768);
+    expect(librarian.chatTemplate).toBeUndefined();
   });
 
   it("works with every agent that takes a private model, since the server speaks all three kinds", () => {
@@ -184,6 +201,16 @@ describe("downloadHosted", () => {
     expect(hostedReady(dir, tiny, { binary })).toBe(false);
     expect(existsSync(join(dir, "models", tiny.id))).toBe(false);
   });
+
+  it("removeHosted keeps the server while another model is downloaded to use it", () => {
+    const dir = join(tmp(), "two");
+    for (const folder of ["engine/t1", `models/${LIBRARIAN_MODEL}`, "models/qwen3.5-4b"]) mkdirSync(join(dir, folder), { recursive: true });
+    removeHosted(dir, hostedModel("qwen3.5-4b")!);
+    expect(existsSync(join(dir, "models", "qwen3.5-4b"))).toBe(false);
+    expect(existsSync(join(dir, "engine"))).toBe(true);
+    removeHosted(dir, hostedModel(LIBRARIAN_MODEL)!);
+    expect(existsSync(join(dir, "engine"))).toBe(false);
+  });
 });
 
 describe("HostedServer", () => {
@@ -199,12 +226,42 @@ describe("HostedServer", () => {
     const root = endpoint.baseUrl.replace(/\/v1$/, "");
     expect((await fetch(`${root}/v1/models`)).status).toBe(401);
     expect((await fetch(`${root}/v1/models`, { headers: { authorization: `Bearer ${endpoint.key}` } })).status).toBe(200);
-    const keyFile = join(dir, "run", "server.key");
+    const keyFile = join(dir, "run", tiny.id, "server.key");
     const args = JSON.parse(readFileSync(`${keyFile}.args`, "utf8")) as string[];
     expect(args).toEqual(expect.arrayContaining(["--host", "127.0.0.1", "--api-key-file", keyFile, "--reasoning", "off", "--no-webui", "-c", "8192"]));
     expect(args).not.toContain(endpoint.key); // the key is in a file, not in the process list
     expect(readFileSync(args[args.indexOf("--chat-template-file") + 1]!, "utf8")).toBe("{{ patched }}");
     endpoint.release();
+  });
+
+  it("starts each model with its own slots and flags: the filing model answers two pages at once, and neither spins its CPU or keeps a prompt cache", async () => {
+    const { dir, tiny, binary } = installed();
+    const flag = (args: string[], name: string) => args[args.indexOf(name) + 1];
+    for (const [id, slots] of [[LIBRARIAN_MODEL, "2"], ["qwen3.5-4b", "1"]] as const) {
+      mkdirSync(join(dir, "models", id), { recursive: true });
+      writeFileSync(join(dir, "models", id, tiny.file.name), "weights");
+      const endpoint = await hosting(dir, { ...hostedModel(id)!, file: tiny.file }, binary).acquire();
+      expect(endpoint.model).toBe(id);
+      const args = JSON.parse(readFileSync(join(dir, "run", id, "server.key.args"), "utf8")) as string[];
+      expect([flag(args, "-np"), flag(args, "--poll"), flag(args, "--cache-ram")]).toEqual([slots, "0", "0"]);
+      endpoint.release();
+    }
+  });
+
+  // Each server's key, log and process id are its own: a server that started after another once took the other's process id
+  // for a stale server and stopped it (the stub isn't named llama-server, so only the files show it here).
+  it("runs two models' servers at once, each with its own key and files", async () => {
+    const { dir, tiny, binary } = installed();
+    mkdirSync(join(dir, "models", "other"), { recursive: true });
+    writeFileSync(join(dir, "models", "other", tiny.file.name), "weights");
+    const first = await hosting(dir, tiny, binary).acquire();
+    const second = await hosting(dir, { ...tiny, id: "other" }, binary).acquire();
+    for (const [id, endpoint] of [[tiny.id, first], ["other", second]] as const) {
+      expect(readFileSync(join(dir, "run", id, "server.key"), "utf8")).toBe(endpoint.key);
+      expect((await fetch(`${endpoint.baseUrl}/models`, { headers: { authorization: `Bearer ${endpoint.key}` } })).status).toBe(200);
+      endpoint.release();
+    }
+    expect(second.key).not.toBe(first.key);
   });
 
   it("shares one server between runs that overlap, and gives the key out only to those that asked", async () => {

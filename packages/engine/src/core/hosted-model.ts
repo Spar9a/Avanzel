@@ -32,7 +32,20 @@ export interface HostedModel {
   contextWindow: number;
   /** A chat template to load in place of the one inside the model file, when that one refuses what agents send. */
   chatTemplate?: string;
+  /** How many requests the server answers at once (llama-server's -np), each with its share of the context. 1 unless given. */
+  slots?: number;
+  /** More arguments for the server, for this model. */
+  serverArgs?: readonly string[];
 }
+
+/**
+ * The server's CPU threads wait for work without spinning (`--poll 0`: the same output, a fraction of the CPU), and it keeps no
+ * prompt cache in memory (`--cache-ram 0`), which would otherwise grow by gigabytes.
+ */
+const LIGHT = ["--poll", "0", "--cache-ram", "0"] as const;
+
+/** Avanzel's own filing model, which the librarian (`LIBRARIAN` in harness.ts) runs on. */
+export const LIBRARIAN_MODEL = "avanzel-librarian";
 
 export const HOSTED_MODELS: readonly HostedModel[] = [
   {
@@ -49,6 +62,24 @@ export const HOSTED_MODELS: readonly HostedModel[] = [
     memory: 5_000_000_000,
     contextWindow: 65_536,
     chatTemplate: QWEN35_TEMPLATE,
+    serverArgs: LIGHT,
+  },
+  {
+    // Qwen3.5-4B tuned to file: it decides where a capture goes and writes each page's words, two pages at a time.
+    id: LIBRARIAN_MODEL,
+    label: "Avanzel librarian",
+    licence: "Apache 2.0",
+    file: {
+      repo: "aksimemor/avanzel",
+      revision: "a3fb3293afede839b0a04de4fb05088d45f128c1",
+      name: "avanzel-librarian-r6-Q5_K_M.gguf",
+      size: 3_161_425_792,
+      sha256: "475fc0d19d5ac67d64a9101fafc1975a357e353001ba604da6895f52310051b7",
+    },
+    memory: 4_500_000_000,
+    contextWindow: 32_768,
+    slots: 2,
+    serverArgs: LIGHT,
   },
 ];
 
@@ -100,7 +131,8 @@ export function hostedPaths(dir: string, model: HostedModel, options: HostedOpti
   return {
     binary: options.binary || join(dir, "engine", engine.tag, `llama-${engine.tag}`, "llama-server"),
     file: join(dir, "models", model.id, model.file.name),
-    run: join(dir, "run"),
+    // Each model's own, since two servers may run at once: its key, its log, and the process a stale-server check stops.
+    run: join(dir, "run", model.id),
   };
 }
 
@@ -187,10 +219,15 @@ export async function downloadHosted(dir: string, model: HostedModel, options: H
   return paths;
 }
 
-/** Deletes the downloaded model and server. A running server must be stopped first (`HostedServer.stop`). */
+/**
+ * Deletes the downloaded model, and the server when no other model is downloaded to use it. A running server must be stopped
+ * first (`HostedServer.stop`).
+ */
 export function removeHosted(dir: string, model: HostedModel): void {
   rmSync(join(dir, "models", model.id), { recursive: true, force: true });
-  rmSync(join(dir, "engine"), { recursive: true, force: true });
+  if (!HOSTED_MODELS.some((other) => other.id !== model.id && existsSync(join(dir, "models", other.id)))) {
+    rmSync(join(dir, "engine"), { recursive: true, force: true });
+  }
 }
 
 /** Whether this Mac has the memory for the model, by the total it has: a Mac with less would swap and crawl. */
@@ -260,8 +297,8 @@ function logTail(file: string): string {
 }
 
 /**
- * The hosted model's server: started when a run asks for it (`acquire`), shared by the runs that overlap, and stopped when
- * the last of them has released it and the idle time is up, or by `stop` (the app quitting). One server runs at a time.
+ * A hosted model's server: started when a run asks for it (`acquire`), shared by the runs that overlap, and stopped when
+ * the last of them has released it and the idle time is up, or by `stop` (the app quitting). One server runs per model.
  */
 export class HostedServer {
   readonly #dir: string;
@@ -361,7 +398,8 @@ export class HostedServer {
         "-c", String(this.#model.contextWindow),
         "--reasoning", "off",
         "--no-webui",
-        "-np", "1",
+        "-np", String(this.#model.slots ?? 1),
+        ...(this.#model.serverArgs ?? []),
         ...(this.#model.chatTemplate ? ["--chat-template-file", templateFile] : []),
       ],
       { stdio: ["ignore", log, log], env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" } },
