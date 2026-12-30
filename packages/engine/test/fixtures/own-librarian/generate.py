@@ -12,6 +12,9 @@ One change to the prototype is made here, and the port makes it too: `update_pag
 under DOTALL, which runs to the last line of the page, so a new summary went to the end of the page (and on a page without a
 final newline it replaced the last line). The title is now one line, and the summary goes between it and the first section,
 as the function's comment says.
+
+The port differs from the prototype in one more thing, which no case here shows: a new summary never replaces text the model was
+not shown, past the 700 characters of a summary it sees or on a page it took for a new one. own-librarian.test.ts tests it.
 """
 
 from __future__ import annotations

@@ -97,8 +97,9 @@ export async function fileCapture(root: string, prompt: string, chat: Chat, sign
 
   // Settle the paths first, so the pages can name each other under Related.
   const done: Array<{ job: Job; words: Words; rel: string }> = [];
-  for (const [number, words] of written.entries()) {
-    if (words === null) continue;
+  for (const [number, wrote] of written.entries()) {
+    if (wrote === null) continue;
+    let words = wrote;
     let job = jobs[number]!;
     if (job.op === "create") {
       const shelf = job.path.split("/")[0]!;
@@ -108,7 +109,11 @@ export async function fileCapture(root: string, prompt: string, chat: Chat, sign
         slug = slugOf(str(or(words.title, slug)), `note-${slice(captureId, 0, 17)}`);
       }
       job = { op: "create", path: `${shelf}/${slug}.md` };
-      if (exists(root, job.path)) job = { op: "update", path: job.path }; // the thing has a page after all: add to it
+      if (exists(root, job.path)) {
+        // The thing has a page after all: add to it. The model never saw that page, so its summary can't replace the page's.
+        job = { op: "update", path: job.path };
+        words = { ...words, summary: null };
+      }
     }
     done.push({ job, words, rel: job.path });
   }

@@ -83,3 +83,48 @@ describe("the librarian, against the Python prototype", () => {
     });
   }
 });
+
+// The model is shown the first 700 characters of a page's summary. What it was not shown, it cannot have kept in its own.
+describe("a summary the model did not see whole", () => {
+  const LEAD = "The home server runs backups.";
+  const READ = `Read by the model: ${"a".repeat(300)}.`;
+  const CUT = `Cut half way: ${"b".repeat(600)}.`;
+  const UNREAD = "- Past the cut, first line\n- Past the cut, second line";
+  const AFTER = "\n\n## Next steps\n- [ ] Buy a disk\n\n## Log\n- 2026-12-01 — Set it up ([[2026-12-01-090000-server]])\n";
+  const FRONT = "---\ntitle: Home server\nshelf: ideas\nstatus: exploring\ncreated: 2026-11-02\nupdated: 2026-12-01\ntags: []\naliases: []\n---\n";
+
+  /** The page's text above its first section, after a thought is filed on it with the summary "The model's summary.". */
+  async function summaryAfter(summary: string, decision: object = { update: ["ideas/home-server.md"], create: [] }): Promise<string> {
+    const root = join(tmp(), "library");
+    mkdirSync(join(root, "ideas"), { recursive: true });
+    mkdirSync(join(root, "inbox"), { recursive: true });
+    writeFileSync(join(root, "ideas/home-server.md"), `${FRONT}# Home server\n\n${summary}${AFTER}`);
+    writeFileSync(join(root, "inbox/one.md"), "---\nsource: text\ncreated: 2026-12-24T10:00:00+04:00\n---\n\nThe home server has a new disk.\n");
+    const prompt = "File this new capture: `inbox/one.md` (capture id: one)\nset `updated: 2026-12-24`\n- 2026-12-24 10:00 | file | x\n";
+    const words = { title: "Home server", slug: "home-server", log: "It has a new disk.", summary: "The model's summary.", status: null, steps_add: [], steps_done: ["Buy a disk"] };
+    let asked = 0;
+    await fileCapture(root, prompt, async () => JSON.stringify(asked++ === 0 ? decision : words));
+    const page = readFileSync(join(root, "ideas/home-server.md"), "utf8");
+    expect(page).toContain("- 2026-12-24 — It has a new disk. ([[one]])");
+    expect(page).toContain("- [x] Buy a disk");
+    return page.slice(page.indexOf("# Home server\n\n") + "# Home server\n\n".length, page.indexOf("\n\n## Next steps"));
+  }
+
+  it("is replaced whole when the model saw all of it", async () => {
+    expect(await summaryAfter(`${LEAD}\n\n${READ}`)).toBe("The model's summary.");
+    expect(await summaryAfter("c".repeat(700))).toBe("The model's summary.");
+  });
+
+  it("keeps every paragraph from the one the cut falls in, below the new summary", async () => {
+    expect(await summaryAfter(`${LEAD}\n\n${READ}\n\n${CUT}\n\n${UNREAD}`)).toBe(`The model's summary.\n\n${CUT}\n\n${UNREAD}`);
+  });
+
+  it("stays as it was when the cut falls in its first paragraph", async () => {
+    expect(await summaryAfter("c".repeat(701))).toBe("c".repeat(701));
+    expect(await summaryAfter(`${"d".repeat(900)}\n\n\n${UNREAD}`)).toBe(`${"d".repeat(900)}\n\n\n${UNREAD}`);
+  });
+
+  it("stays as it was on a page the model took for a new one", async () => {
+    expect(await summaryAfter(LEAD, { update: [], create: ["ideas"] })).toBe(LEAD);
+  });
+});

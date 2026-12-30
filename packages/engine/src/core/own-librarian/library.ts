@@ -90,21 +90,37 @@ function listed(value: string): string[] {
     .filter(Boolean);
 }
 
-/** The page at `rel` as the search and the model see it. */
-export function readPage(root: string, rel: string): Page {
-  const [fields, body] = frontMatter(readText(join(root, rel)));
+/** A page's summary as the model is shown it: the text above the first section on one line, cut at 700 characters. */
+function shownSummary(body: string): string {
   const sections = body.search(/(?<![^\n])## /u);
   const beforeSections = sections < 0 ? body : body.slice(0, sections);
   const summary = splitlines(beforeSections)
     .filter((line) => strip(line) && !line.startsWith("# "))
     .map((line) => strip(line))
     .join(" ");
+  return slice(summary, 0, 700);
+}
+
+/**
+ * `old`, a page's summary, with the model's `summary` in place of the paragraphs it was shown whole. The rest, from the first
+ * paragraph that is not in `shown`, stays below it. When that is all of them, `old` stays as it was.
+ */
+function rewritten(old: string, shown: string, summary: string): string {
+  const paragraphs = strip(old, "\n").split(/\n(?:[ \t]*\n)+/);
+  const unread = paragraphs.findIndex((paragraph) => !shown.includes(splitlines(paragraph).map((line) => strip(line)).join(" ")));
+  if (unread === 0) return old;
+  return `\n${[summary, ...(unread < 0 ? [] : paragraphs.slice(unread))].join("\n\n")}\n\n`;
+}
+
+/** The page at `rel` as the search and the model see it. */
+export function readPage(root: string, rel: string): Page {
+  const [fields, body] = frontMatter(readText(join(root, rel)));
   const stepsPart = /(?<![^\n])## Next steps\n([\s\S]*?)(?=(?<![^\n])## |$)/u.exec(body);
   const steps = stepsPart ? [...stepsPart[1]!.matchAll(/(?<![^\n])- \[ \] ([^\n]+)(?![^\n])/gu)].map((found) => found[1]!) : [];
   return {
     path: rel,
     title: strip(fields.get("title") ?? "", "\"'") || stem(basename(rel)),
-    summary: slice(summary, 0, 700),
+    summary: shownSummary(body),
     status: fields.get("status") || null,
     tags: listed(fields.get("tags") ?? ""),
     aliases: listed(fields.get("aliases") ?? ""),
@@ -218,7 +234,10 @@ function replaceFirst(page: string, old: string, replacement: string): string {
   return at < 0 ? page : page.slice(0, at) + replacement + page.slice(at + old.length);
 }
 
-/** Adds what `words` say to the page at `rel`: its date, status, summary, steps, a log line citing the capture, and links. */
+/**
+ * Adds what `words` say to the page at `rel`: its date, status, summary, steps, a log line citing the capture, and links. A new
+ * summary replaces only what the model was shown of the old one (`rewritten`); where it stays as it was, the log line has the news.
+ */
 export function updatePage(root: string, rel: string, words: Words, today: string, captureId: string, related: readonly string[], detail = "", day = ""): void {
   let page = setField(readText(join(root, rel)), "updated", today);
   const statuses = statusesOf(shelfOf(rel));
@@ -226,7 +245,7 @@ export function updatePage(root: string, rel: string, words: Words, today: strin
   if (truthy(words.summary)) {
     // The summary is the text between the title and the first section.
     const found = /(?<![^\n])(# [^\n]*\n)([\s\S]*?)(?=(?<![^\n])## |(?<![^\n])<!-- avanzel:|$)/u.exec(page);
-    if (found) page = spliceGroup(page, found, 2, `\n${strip(text(words.summary, "summary"))}\n\n`);
+    if (found) page = spliceGroup(page, found, 2, rewritten(found[2]!, shownSummary(frontMatter(page)[1]), strip(text(words.summary, "summary"))));
   }
   for (const step of iterate(or(words.steps_done, []))) page = replaceFirst(page, `- [ ] ${str(step)}`, `- [x] ${str(step)}`);
   page = addUnder(page, "Next steps", iterate(or(words.steps_add, [])).map((step) => `- [ ] ${str(step)}`), "Log");
