@@ -109,10 +109,6 @@ test("Settings → Voice says Ready once both speech models are on this Mac, and
   expect((await modelStatus(app)).kind).toBe("ready");
   const settings = await openSettings(app, "Voice");
   await expect(settings.getByText("Ready", { exact: true })).toBeVisible();
-  // The row names the model in use and the languages it hears.
-  await expect(
-    settings.getByText("NVIDIA Parakeet TDT 0.6B v3 turns your voice into text on this Mac, in 25 European languages including English, Ukrainian and Russian. Nothing is sent anywhere.", { exact: true }),
-  ).toBeVisible();
   await expect(settings.getByRole("button", { name: /^Download|^Try again/ })).toHaveCount(0);
   await expect(settings.getByRole("progressbar")).toHaveCount(0);
   await expect(settings.getByRole("alert")).toHaveCount(0);
@@ -120,7 +116,7 @@ test("Settings → Voice says Ready once both speech models are on this Mac, and
   await app.close();
 });
 
-test("Settings → Voice says the speech row hears English alone for a library that uses the English-only model", async () => {
+test("Settings → Voice says the model hears English alone for a library that uses the English-only model", async () => {
   const cache = emptyHfCache();
   hfSnapshot(cache, PARAKEET_ENGLISH);
   hfSnapshot(cache, SILERO);
@@ -128,11 +124,11 @@ test("Settings → Voice says the speech row hears English alone for a library t
   const config = loadSettings(library);
   saveSettings(library, { ...config, voice: { ...config.voice, model: PARAKEET_ENGLISH } });
   const app = await launch({ AVANZEL_LIBRARY: library, HF_HUB_CACHE: cache });
-  // The snapshot carries the engine's own names for it, which the row's sentence is chosen from.
+  // The snapshot carries the engine's own names for it, which the choice is checked by.
   expect(((await call(app, "snapshot")) as SettingsSnapshot).voice).toEqual({ backend: "onnx-asr", model: PARAKEET_ENGLISH });
   const settings = await openSettings(app, "Voice");
   await expect(settings.getByText("Ready", { exact: true })).toBeVisible();
-  await expect(settings.getByText("NVIDIA Parakeet TDT 0.6B v2 turns your voice into text on this Mac, in English only. Nothing is sent anywhere.", { exact: true })).toBeVisible();
+  await expect(popUp(settings, "Choose a model")).toHaveText(/Parakeet TDT 0.6B v2: English only/);
   // It no longer claims the 25 languages the default model hears.
   await expect(settings.getByText(/25 European languages/)).toHaveCount(0);
   await expect(settings.getByText(/nemo-parakeet/)).toHaveCount(0); // the model by its name, never the engine's id
@@ -171,9 +167,8 @@ test("Settings → Voice offers the speech models by their languages and size, a
     ...(existsSync(TINYASR_HELPER) ? [{ label: "TinyASR: English, Russian and Ukrainian, 39 MB to download", checked: false }] : []),
   ]);
   await pickIn(settings, "Choose a model", "Parakeet TDT 0.6B v2: English only, 661 MB");
-  // Saved to the library, and the row says what the new one hears; it is here, so nothing downloads.
+  // Saved to the library, and the choice says it; it is here, so nothing downloads.
   await expect.poll(() => loadSettings(library).voice.model).toBe(PARAKEET_ENGLISH);
-  await expect(settings.getByText("NVIDIA Parakeet TDT 0.6B v2 turns your voice into text on this Mac, in English only. Nothing is sent anywhere.", { exact: true })).toBeVisible();
   await expect(settings.getByText("Ready", { exact: true })).toBeVisible();
   await expect(popUp(settings, "Choose a model")).toHaveText(/Parakeet TDT 0.6B v2: English only, 661 MB/);
   expect((await modelStatus(app)).kind).toBe("ready");

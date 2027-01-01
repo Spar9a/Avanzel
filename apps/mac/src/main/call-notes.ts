@@ -14,10 +14,11 @@ import type { TapEvent } from "./calltap.ts";
 export const MAX_CALL_MS = 4 * 60 * 60 * 1000;
 
 /**
- * The consent question's version: it goes up whenever the question promises something new, and a yes to an older one is asked again
- * (`consentIsCurrent`). 2: the other person's voice is remembered on this Mac (voices became always on after 0.12.0).
+ * The consent question's version: it goes up whenever what the question promises changes, and a yes to an older one is asked again
+ * (`consentIsCurrent`). 2: the other person's voice is remembered on this Mac (voices became always on after 0.12.0). 3: Settings no
+ * longer forgets the voices, which 2 promised.
  */
-export const CALL_CONSENT_VERSION = 2;
+export const CALL_CONSENT_VERSION = 3;
 
 /** Whether the person said yes to the consent question as it is now, not only to an older one. */
 export function consentIsCurrent(settings: { callConsent: boolean; callConsentVersion: number }): boolean {
@@ -32,7 +33,7 @@ export const CALL_CONSENT_DIALOG = {
   detail: [
     "In many places everyone on a call must agree to it being recorded, and some workplaces forbid recording tools. Tell the people on the call.",
     "Avanzel hears both sides on this Mac and turns them into text here. It never joins the call.",
-    "It also remembers the other person's voice on this Mac, never in your library, to name them on later calls. Settings can forget every voice.",
+    "It also remembers the other person's voice on this Mac, never in your library, to name them on later calls.",
     "When the notes are filed, the text, including other people's words, goes to your agent's provider, such as Anthropic for Claude Code or OpenAI for Codex.",
   ].join("\n\n"),
   buttons: ["Take notes", "Not now"],

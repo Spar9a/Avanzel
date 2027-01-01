@@ -2,13 +2,12 @@
 // over a quiet moving aura, Library runs the reviews and lists the library's pages (sorted and filtered as the person picks), each
 // folding open in place, Chat goes on asking the library about its answers, and Settings is Settings. It arranges @avanzel/ui's parts and paints nothing of its own.
 import "@avanzel/ui/base.css";
-import { ActionTile, Actions, Aura, Button, Confirm, Disclosure, Dust, Expiring, Group, GroupRow, GroupReveal, SpokenField, Switch, FileLink, FilePreview, Items, More, UndoBar, Notice, PageRow, Progress, RecordingStage, Row, Select, ShelfTag, shelfName, SHELVES, Spinner, Stack, TabPanel, Tabs, Text, TextField, type AnyShelf, type Item } from "@avanzel/ui";
+import { ActionTile, Actions, Aura, Button, Confirm, Disclosure, Dust, Expiring, FileLink, FilePreview, Items, More, UndoBar, Notice, PageRow, Progress, RecordingStage, Row, Select, ShelfTag, shelfName, SHELVES, Spinner, Stack, TabPanel, Tabs, Text, TextField, type AnyShelf, type Item } from "@avanzel/ui";
 import { answeredLine, ASKING_LINES, emptyLine, failedAnswer, waitingLine } from "../ask/copy.ts";
 import { problemBody } from "../common/problem.tsx";
 import { sourceTitle } from "../setup/copy.ts";
 import { addChoices, addLabel, attachedItems } from "../common/attached.ts";
 import { FilingCard } from "../common/filing-card.tsx";
-import { TriggerListener } from "../capsule/trigger-listener.ts";
 import { transcribingLine } from "../../shared/transcribing.ts";
 import { filedScene } from "../capsule/filed.tsx";
 import { ProblemNotice } from "../capsule/problem-notice.tsx";
@@ -408,7 +407,6 @@ function Capture({ snap, onAsk }: { snap: PanelSnapshot; onAsk(): void }) {
             />
             <ActionTile order={4} icon="search" label="Ask your library…" hint="Answers come from your notes, with links." shortcut={keyOf(snap, "ask")} onClick={onAsk} />
           </Stack>
-          <VoiceTrigger trigger={snap.voiceTrigger} />
           <Stack gap={8}>
             {snap.inbox > 0 ? (
               <Row gap={8} justify="between">
@@ -430,119 +428,6 @@ function Capture({ snap, onAsk }: { snap: PanelSnapshot; onAsk(): void }) {
         </Stack>
       </div>
     </RecordingStage>
-  );
-}
-
-/** How long the trigger word rests after a change before it is saved: typing it saves it once, not at every letter. */
-const TRIGGER_SAVE_MS = 600;
-/** How long the microphone beside the trigger word waits for it to be said before it gives up. */
-const TRIGGER_LISTEN_MS = 6000;
-/** The voice's wave while the trigger word is said: a bar each 60 ms, the newest 40. */
-const TRIGGER_WAVE_TICK_MS = 60;
-const TRIGGER_WAVE_BARS = 40;
-
-/**
- * Start a thought by voice, at Capture's foot, as Siri starts by its word: off until it is turned on; on, saying the word starts
- * recording a thought, as Record a thought does, and saying its stop word while it records stops it. Each word is any the person
- * picks, typed or said, saved as they stop typing it. While it is on the microphone stays open, which macOS shows, and the line says so.
- */
-function VoiceTrigger({ trigger }: { trigger: PanelSnapshot["voiceTrigger"] }) {
-  const [word, setWord] = useState(trigger.word);
-  useEffect(() => setWord(trigger.word), [trigger.word]);
-  const [stopWord, setStopWord] = useState(trigger.stopWord);
-  useEffect(() => setStopWord(trigger.stopWord), [trigger.stopWord]);
-  useEffect(() => {
-    const kept = { word: word.trim(), stopWord: stopWord.trim() };
-    if (!kept.word || !kept.stopWord || (kept.word === trigger.word && kept.stopWord === trigger.stopWord)) return;
-    const timer = setTimeout(() => void window.avanzel.settings.setApp({ voiceTrigger: { ...trigger, ...kept } }), TRIGGER_SAVE_MS);
-    return () => clearTimeout(timer);
-  }, [word, stopWord, trigger]);
-  // Which field the microphone hears for, while it does: one at a time.
-  const [hearingFor, setHearingFor] = useState<"word" | "stop" | null>(null);
-  // A word said, rather than typed: the microphone beside its field hears it until a pause (3 s at most), and main makes it into words
-  // as speech-to-text will write it when it listens for it. Nothing heard in 6 s gives up. Main ignores the trigger's own ear meanwhile,
-  // so saying the word here starts or stops nothing.
-  // The voice's wave while it listens: the loudest block of each tick, newest last.
-  const [levels, setLevels] = useState<number[]>([]);
-  const ear = useRef<{ listener: TriggerListener; finish: (samples: Float32Array | null) => Promise<void> } | null>(null);
-  const hear = useCallback(async (field: "word" | "stop") => {
-    if (ear.current) return ear.current.finish(null); // Stop: nothing heard is kept
-    setLevels([]);
-    setHearingFor(field);
-    api.hearingTriggerWord(true);
-    let done = false;
-    let loudest = 0;
-    const tick = setInterval(() => {
-      setLevels((now) => [...now, loudest].slice(-TRIGGER_WAVE_BARS));
-      loudest = 0;
-    }, TRIGGER_WAVE_TICK_MS);
-    const giveUp = setTimeout(() => void finish(null), TRIGGER_LISTEN_MS);
-    const listener = new TriggerListener(
-      (samples) => void finish(samples),
-      "../capsule/capture-worklet.js",
-      (level) => {
-        loudest = Math.max(loudest, level);
-      },
-    );
-    const finish = async (samples: Float32Array | null) => {
-      if (done) return;
-      done = true;
-      clearInterval(tick);
-      clearTimeout(giveUp);
-      ear.current = null;
-      await listener.stop();
-      const heard = samples ? await api.hearTriggerWord(samples) : null;
-      if (heard) (field === "word" ? setWord : setStopWord)(heard);
-      setHearingFor(null);
-      api.hearingTriggerWord(false);
-    };
-    ear.current = { listener, finish };
-    try {
-      await listener.start(null);
-    } catch {
-      void finish(null);
-    }
-  }, []);
-  useEffect(() => () => void ear.current?.finish(null), []);
-  return (
-    <Group label="Voice trigger">
-      <Switch
-        label="Start a thought by voice"
-        description={
-          trigger.enabled
-            ? `Say “${trigger.word}”, and a thought starts recording; say “${trigger.stopWord}”, and it stops. The microphone stays on while this is on.`
-            : "Say a word of your own, as you would to Siri, and a thought starts recording."
-        }
-        checked={trigger.enabled}
-        onChange={(enabled) => void window.avanzel.settings.setApp({ voiceTrigger: { ...trigger, enabled } })}
-      />
-      <GroupReveal open={trigger.enabled}>
-        <GroupRow label="Trigger word">
-          <SpokenField
-            label="Trigger word"
-            value={word}
-            onChange={setWord}
-            placeholder="Avanzel"
-            listening={hearingFor === "word"}
-            levels={hearingFor === "word" ? levels : []}
-            onListen={() => void hear("word")}
-            listenLabel="Say the trigger word"
-          />
-        </GroupRow>
-        <GroupRow label="Stop word">
-          <SpokenField
-            label="Stop word"
-            value={stopWord}
-            onChange={setStopWord}
-            placeholder="Avanzel stop"
-            listening={hearingFor === "stop"}
-            levels={hearingFor === "stop" ? levels : []}
-            onListen={() => void hear("stop")}
-            listenLabel="Say the stop word"
-          />
-        </GroupRow>
-      </GroupReveal>
-    </Group>
   );
 }
 
@@ -1492,7 +1377,7 @@ function Library({
         <StudyCard snap={snap} />
         {snap.shelfSuggestions.map((ask) => <ShelfQuestion key={ask.folder} ask={ask} snap={snap} />)}
         <ForYou asks={asks} />
-        {/* One voice at a time, the most recent: the next comes once it is answered, and Settings says how many wait. */}
+        {/* One voice at a time, the most recent: the next comes once it is answered. */}
         {snap.voiceAsks.slice(0, 1).map((ask) => <VoiceQuestion key={ask.id} ask={ask} snap={snap} />)}
         {snap.reviews.length > 0 && (
           <Stack gap={12}>

@@ -22,7 +22,6 @@ import {
   type UpdateWait,
 } from "../../shared/ipc.ts";
 import { NO_GIT_LINE, ownLine } from "../../shared/problems.ts";
-import type { VoiceRenamed } from "../../shared/ipc.ts";
 import { CURSOR_KEYS, cursorKeyName } from "../../shared/transcribing.ts";
 
 /**
@@ -282,43 +281,16 @@ export const DICTATION_BLOCKED_SAFE = "It stays on, and works once macOS allows 
 export const CURSOR_SHORTCUT_SAFE = "Your other shortcuts still work.";
 export const CHANGE_SHORTCUT = "Change shortcut";
 
-/** The speech model row's description for a model the engine doesn't run: no name or languages, which its Notice says can't be used. */
-export const SPEECH_MODEL_DESCRIPTION = "Turns your voice into text on this Mac. Nothing is sent anywhere.";
-
 /**
- * The Dictionary row's description: how a line is written, and that the heard-as entry is the sure way. A name whose sound is
- * short (Priya) is matched only by its heard-as entry; the engine's sound-alike match leaves it alone.
+ * Each speech model the engine runs as Settings → Voice's choice tells it: its name, so a person knows which one hears them, and the
+ * languages it hears. The engine has no such fields, so they are decided here: test/settings-copy.test.ts fails for a model the engine
+ * gains until it is added.
  */
-export const DICTIONARY_DESCRIPTION =
-  "Add one at a time. Write a name the way it should appear. To fix a word the microphone gets wrong, add what it hears after an " +
-  "equals sign: Ollama = Alema, Polymer. Short names such as Priya, and names with accents, are corrected only with an equals " +
-  "entry. The names are also given to your filing agent.";
-
-/**
- * Each speech model the engine runs as Settings → Voice tells it: its name, so a person knows which one hears them, the languages it
- * hears in short (the choice's options) and in full (the speech model row). The engine has no such fields, so they are decided here:
- * test/settings-copy.test.ts fails for a model the engine gains until it is added.
- */
-export const SPEECH_MODEL_COPY: Readonly<Record<string, { name: string; maker: string; languages: string; hears: string }>> = {
-  "nemo-parakeet-tdt-0.6b-v3": {
-    name: "Parakeet TDT 0.6B v3",
-    maker: "NVIDIA",
-    languages: "25 European languages",
-    hears: "in 25 European languages including English, Ukrainian and Russian",
-  },
-  "moondream-parakeet-ultra-0.6b": {
-    name: "Parakeet Ultra 0.6B",
-    maker: "Moondream",
-    languages: "25 European languages",
-    hears: "in 25 European languages including English, Ukrainian and Russian",
-  },
-  "nemo-parakeet-tdt-0.6b-v2": { name: "Parakeet TDT 0.6B v2", maker: "NVIDIA", languages: "English only", hears: "in English only" },
-  "tinyasr-en-ru-uk": {
-    name: "TinyASR",
-    maker: "Telegram",
-    languages: "English, Russian and Ukrainian",
-    hears: "in English, Russian and Ukrainian",
-  },
+export const SPEECH_MODEL_COPY: Readonly<Record<string, { name: string; languages: string }>> = {
+  "nemo-parakeet-tdt-0.6b-v3": { name: "Parakeet TDT 0.6B v3", languages: "25 European languages" },
+  "moondream-parakeet-ultra-0.6b": { name: "Parakeet Ultra 0.6B", languages: "25 European languages" },
+  "nemo-parakeet-tdt-0.6b-v2": { name: "Parakeet TDT 0.6B v2", languages: "English only" },
+  "tinyasr-en-ru-uk": { name: "TinyASR", languages: "English, Russian and Ukrainian" },
 };
 
 /** A speech model by its maker's name for it ("Parakeet TDT 0.6B v2"); one not added yet goes by the engine's (the test catches that). */
@@ -364,21 +336,10 @@ export function speechSwitchFailedProblem(message: string, resumable: boolean): 
 }
 
 /**
- * The speech model row's description, true of the library's own [voice] settings (SettingsSnapshot.voice): the model in use by
- * name, with the languages it hears; and for a command, only that it is the library's command, since it can hear any language
- * and send the voice anywhere. A model the engine doesn't run keeps the general line: the Notice under the row says its settings
- * can't be used.
+ * The speech model row's description when the library's own [voice] settings run a command, which has no choice under it to name it.
+ * A model has none: the choice under the row says which one it is.
  */
-export function speechModelLine(voice: SettingsSnapshot["voice"]): string {
-  if (voice.backend === "command") return "Turns your voice into text with the command in this library's settings.";
-  const copy = SPEECH_MODEL_COPY[voice.model];
-  if (!copy) return SPEECH_MODEL_DESCRIPTION;
-  // One model hears everything, calls too, unless the engine hears calls with another: then the row says which hears what.
-  if (voice.callModel !== voice.model) {
-    return `${copy.maker} ${copy.name} turns your dictation, notes and questions into text, ${copy.hears}. ${speechModelName(voice.callModel)} does it for calls. Both run on this Mac, and nothing is sent anywhere.`;
-  }
-  return `${copy.maker} ${copy.name} turns your voice into text on this Mac, ${copy.hears}. Nothing is sent anywhere.`;
-}
+export const SPEECH_COMMAND_LINE = "Turns your voice into text with the command in this library's settings.";
 
 /**
  * What Privacy says leaves this Mac: the voice stays unless the library's own settings hand it to a command, which can send it
@@ -416,10 +377,6 @@ export function ownModelLine(fileHarness: string, canTurnOn = true): string {
  * and the way out that is always there, which is the switch itself.
  */
 export const OWN_MODEL_STOPPED = "Filing stops until the model can run on this Mac, or until you turn this off. Your thoughts wait in the inbox.";
-
-/** Settings → Agents' "Your other agents": what letting them in does. */
-export const OTHER_AGENTS_NOTE =
-  "Claude Code, Codex, Cursor and others can look things up in your library and leave notes for the librarian. What they search and read is noted in your library's .avanzel/use folder, on this Mac only.";
 
 /** Under the switch "Let your other agents use this library": what they can do, and what they can't. */
 export const OTHER_AGENTS_SWITCH =
@@ -924,47 +881,3 @@ export const STUDY_FAILED_SAFE = "Nothing in your library changed. What was stud
  */
 export const clashLine = (folder: string): string => `Your ${folder} folder has the name of Avanzel's own ${folder}.`;
 export const CLASH_BODY = "Its notes stay where they are and weren't studied. Rename the folder to have them studied.";
-
-/**
- * What Settings → General says on its Voices row: what Avanzel does with voices and where they stay, who it knows, and how many voices
- * wait for a name in Library.
- */
-export function voicesLine(voices: { named: number; unnamed: number }): string {
-  const what = "After a one-to-one call, Avanzel names the person you spoke with by their voice. Voices stay on this Mac, never in your library.";
-  const known =
-    voices.named === 0 ? "Avanzel knows no one by voice yet." : `Avanzel knows ${voices.named} ${voices.named === 1 ? "person" : "people"} by voice.`;
-  const waiting = voices.unnamed === 0 ? "" : ` ${voices.unnamed} ${voices.unnamed === 1 ? "voice waits" : "voices wait"} for a name in Library.`;
-  return `${what} ${known}${waiting}`;
-}
-/** The Voices row's button, and the question it asks before every voice kept is forgotten. */
-export const FORGET_VOICES = "Forget all voices…";
-export const FORGET_VOICES_QUESTION = "Forget every voice Avanzel knows?";
-export const FORGET_VOICES_VERB = "Forget";
-
-/** A person's row under Voices: when Avanzel last heard them, "Last heard today" or "Last heard 1 December". */
-export function lastHeardLine(iso: string, now: Date = new Date()): string {
-  const at = new Date(iso);
-  if (at.toDateString() === now.toDateString()) return "Last heard today";
-  return `Last heard ${at.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}`;
-}
-
-/**
- * What a person's row says once they are renamed (`VoiceRenamed`): what changed (a join is two voices that are one person now), and what
- * became of the notes: the agent fixes the old name in their words, now or tonight; nothing, with no library open; or they still say it.
- */
-export function renamedLine(renamed: VoiceRenamed, evening: boolean): string {
-  const { from, to } = renamed;
-  const done = renamed.joined ? `${from} and ${to} are one person now.` : `Renamed ${from} to ${to}.`;
-  if (renamed.notes === "none") return done;
-  if (renamed.notes === "failed") return `${done} Your notes still say ${from}, as the library couldn't be changed.`;
-  return `${done} Your agent fixes the name in your notes${evening ? " tonight" : ""}.`;
-}
-
-/** What a person's row says when a rename changed nothing (someone else took the name meanwhile, say). */
-export const RENAME_REFUSED = "That name couldn't be saved. Choose another.";
-
-/** A person's Rename…, the field it opens, and its buttons. */
-export const RENAME_PERSON = "Rename…";
-export const PERSON_NAME_FIELD = "Their name";
-export const RENAME_CANCEL = "Cancel";
-export const RENAME_VERB = "Rename";

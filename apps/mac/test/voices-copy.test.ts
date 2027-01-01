@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { lastHeardLine, renamedLine, voicesLine } from "../src/renderer/settings/copy.ts";
 import { callWhen, nameTakenLine, sameNameCheck, sameNameQuestion, voiceAskBody, voiceAskLine, voiceQuestion } from "../src/shared/voices.ts";
 
 const NOW = new Date(2026, 11, 1, 21, 0);
@@ -34,14 +33,6 @@ describe("the words about voices", () => {
     expect(voiceAskLine(two, NOW)).toBe("Library asks who you spoke with on 2 calls.");
   });
 
-  it("tell Settings what Avanzel does with voices, where they stay and who it knows", () => {
-    expect(voicesLine({ named: 0, unnamed: 0 })).toBe(
-      "After a one-to-one call, Avanzel names the person you spoke with by their voice. Voices stay on this Mac, never in your library. Avanzel knows no one by voice yet.",
-    );
-    expect(voicesLine({ named: 1, unnamed: 2 })).toMatch(/Avanzel knows 1 person by voice\. 2 voices wait for a name in Library\.$/);
-    expect(voicesLine({ named: 3, unnamed: 1 })).toMatch(/Avanzel knows 3 people by voice\. 1 voice waits for a name in Library\.$/);
-  });
-
   it("tell whether a name is free, joins someone alike, or asks about someone who sounds different", () => {
     const names = ["Mark", "Anna"];
     expect(sameNameCheck("Vera", null, names, [])).toBe("free");
@@ -55,19 +46,10 @@ describe("the words about voices", () => {
   it("ask, and say how to tell two people apart, in plain words", () => {
     expect(sameNameQuestion("Mark")).toBe("You already know someone called Mark, whose voice sounds different. Is this the same person?");
     expect(nameTakenLine("Mark")).toBe("Two people can't share a name. Add their surname, or something only they are called, such as Mark from Berlin.");
-    expect(lastHeardLine(TODAY, NOW)).toBe("Last heard today");
-    expect(lastHeardLine(EARLIER, NOW)).toBe("Last heard 30 November");
-    expect(lastHeardLine(new Date(2025, 4, 2).toISOString(), NOW)).toBe("Last heard 2 May 2025");
-    const renamed = { from: "Marc", to: "Mark", joined: false, notes: "renamed" } as const;
-    expect(renamedLine(renamed, false)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes.");
-    expect(renamedLine(renamed, true)).toBe("Renamed Marc to Mark. Your agent fixes the name in your notes tonight.");
-    expect(renamedLine({ ...renamed, joined: true }, false)).toBe("Marc and Mark are one person now. Your agent fixes the name in your notes.");
-    expect(renamedLine({ ...renamed, notes: "none" }, false)).toBe("Renamed Marc to Mark.");
-    expect(renamedLine({ ...renamed, notes: "failed" }, false)).toBe("Renamed Marc to Mark. Your notes still say Marc, as the library couldn't be changed.");
   });
 
   it("never exclaim", () => {
-    const all = [voiceQuestion({ app: "Zoom", heardAt: TODAY }, NOW), voiceAskBody({ excerpt: "x", maybe: "M" }), voicesLine({ named: 1, unnamed: 1 })];
+    const all = [voiceQuestion({ app: "Zoom", heardAt: TODAY }, NOW), voiceAskBody({ excerpt: "x", maybe: "M" })];
     for (const line of all) expect(line).not.toContain("!");
   });
 });

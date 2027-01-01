@@ -16,7 +16,6 @@ import { filingScene } from "./filing.tsx";
 import { listeningScene } from "./listening.tsx";
 import { ProblemNotice } from "./problem-notice.tsx";
 import { Recorder } from "./recorder.ts";
-import { TriggerListener } from "./trigger-listener.ts";
 import { savedScene } from "./saved.tsx";
 import { Bar, type Scene } from "./scene.tsx";
 import { recordedScene, stoppedScene } from "./stopped.tsx";
@@ -416,8 +415,6 @@ function App() {
   useEffect(() => {
     if (!listening) setOtherLevels(Array(BARS).fill(0)); // the next call's other side starts silent, not where this one's ended
   }, [listening]);
-  // The voice trigger's ear, while it is on: spans of speech go to main, which listens for the word.
-  const trigger = useRef(new TriggerListener((samples) => void api.sendTriggerAudio(samples)));
   // The recording's Add menu over the bar: its + opens and closes it, and it closes when the recording ends.
   const [adding, setAdding] = useState(false);
   useEffect(() => {
@@ -487,14 +484,6 @@ function App() {
       if (callBlocks.current) clearInterval(callBlocks.current);
       callBlocks.current = null;
       await api.sendCallAudio(command.call, await recorder.current.stop(), true);
-    } else if (command.kind === "trigger") {
-      // The voice trigger: its own ear on the microphone, apart from the recorder's, so either can be open while the other is.
-      try {
-        if (command.on) await trigger.current.start(command.microphoneId);
-        else await trigger.current.stop();
-      } catch (error) {
-        console.warn("voice trigger", error);
-      }
     }
   }), []);
 

@@ -167,9 +167,7 @@ export type CapsuleCommand =
   | "resume"
   | { kind: "call-start" | "call-stop"; call: number }
   /** How loud the other side of the call `call` is now, 0 to 1, every 50 ms: the capsule's wave draws it as its second line. */
-  | { kind: "call-level"; call: number; level: number }
-  /** The voice trigger listens (`on`), with the chosen microphone, or stops: what it hears is sent in short spans (`sendTriggerAudio`). */
-  | { kind: "trigger"; on: boolean; microphoneId: string | null };
+  | { kind: "call-level"; call: number; level: number };
 
 /**
  * A shelf the librarian suggested, as the filed card, the panel and Settings ask about it: the main process's pending suggestion
@@ -523,7 +521,7 @@ export interface AppSettings {
   callConsent: boolean;
   /**
    * Which consent question `callConsent` answered (main/call-notes.ts CALL_CONSENT_VERSION): 1 for the first, 2 once it said the other
-   * person's voice is remembered. A yes to an older question is asked again, once, before the next call.
+   * person's voice is remembered, 3 once it stopped promising that Settings forgets the voices. A yes to an older question is asked again, once, before the next call.
    */
   callConsentVersion: number;
   /**
@@ -532,12 +530,6 @@ export interface AppSettings {
    * Custom shortcut again brings it back. Off until the person turns it on.
    */
   cursorDictation: { enabled: boolean; key: DictationKey; shortcut?: string };
-  /**
-   * A thought started by voice, as Siri is: while `enabled`, the microphone stays open and saying `word` starts recording a thought, as
-   * Record a thought's shortcut does, and saying `stopWord` while it records stops it, as Stop does (the word is cut from its text).
-   * Off until the person turns it on.
-   */
-  voiceTrigger: { enabled: boolean; word: string; stopWord: string };
   /** Avanzel looks for its own updates by itself (main/updater.ts): 30 s after it starts, then every 6 hours. On until the person turns it off; Check now works either way. */
   checkForUpdates: boolean;
   /** Avanzel notices an app other than itself using the microphone and offers call notes (main/call-offer.ts). On until the person turns it off. */
@@ -857,11 +849,10 @@ export interface SettingsSnapshot {
   model: ModelStatus;
   /**
    * What turns speech into words, from the library's [voice] settings (the defaults while there is none, or its settings can't
-   * be read): the engine's backend name, "onnx-asr" or "command", and the model it names. The speech row says which languages
-   * it hears from these. A backend the engine doesn't know reads "onnx-asr": its Notice says the settings can't be used. `callModel`
-   * is the model that hears calls: `model` itself, but for TinyASR, whose calls a Parakeet model on this Mac hears (`voiceForCalls`).
+   * be read): the engine's backend name, "onnx-asr" or "command", and the model it names.
+   * A backend the engine doesn't know reads "onnx-asr": its Notice says the settings can't be used.
    */
-  voice: { backend: "onnx-asr" | "command"; model: string; callModel: string };
+  voice: { backend: "onnx-asr" | "command"; model: string };
   /** The speech models the engine runs, the default first, for Settings → Voice's choice; the chosen one is `voice.model`. */
   speechModels: SpeechModelInfo[];
   /** A chosen speech model downloading before the library moves to it, or whose download failed; null when there is none. */
@@ -897,34 +888,6 @@ export interface SettingsSnapshot {
   mcpClients: McpClientInfo[];
   /** What Add to Claude Code came to. */
   claudeCodeSetup: ClaudeCodeSetup;
-  /**
-   * The voices kept on this Mac (main/call-voices.ts): after every call the other side's voice is compared with them, and the notes name
-   * the person once the owner has named the voice. The people named, and the voices that wait for a name, and the people named, by name.
-   */
-  voices: { named: number; unnamed: number; people: VoicePerson[]; renamed?: VoiceRenamed | null };
-}
-
-/**
- * What Settings → General's last Rename did (null once another began, or when it changed nothing): the names, whether the voice joined
- * the voice of the person called `to` (Same person), and what became of the open library's notes: `renamed` (and a note left for the
- * agent), `none` (no library open), or `failed` (the voice is renamed, the notes still say `from`).
- */
-export interface VoiceRenamed {
-  from: string;
-  to: string;
-  joined: boolean;
-  notes: "renamed" | "none" | "failed";
-}
-
-/**
- * A person Avanzel knows by voice, as Settings lists them to rename: the voice's id, its name, when it was last heard (ISO), and the other
- * people's names it sounds alike to (VOICE_MAYBE or closer), which a rename to joins without asking whether they are one person.
- */
-export interface VoicePerson {
-  id: string;
-  name: string;
-  lastHeard: string;
-  alike: string[];
 }
 
 /**
@@ -1352,8 +1315,6 @@ export interface AvanzelBridge {
      * its microphone has stopped.
      */
     sendCallAudio(call: number, samples: Float32Array, last: boolean): Promise<void>;
-    /** A span of speech the voice trigger heard: main makes it into words and listens for the trigger word in them. */
-    sendTriggerAudio(samples: Float32Array): Promise<void>;
     /** Stop, on the listening card of a call: the call ends and becomes its notes. */
     stopCall(): void;
     /** The call's microphone stopped and none came back within 3 s: main tells the person once, while the notes go on with the other side. */
@@ -1500,13 +1461,6 @@ export interface AvanzelBridge {
     dropStudyPreview(): void;
     /** Not now, on Settings' offer of Learn this library: it isn't offered for this library again, here or in the panel. */
     dismissStudyOffer(): void;
-    /** Settings → General's Forget all voices: every voice kept on this Mac is forgotten, named or not. */
-    forgetVoices(): Promise<SettingsSnapshot>;
-    /**
-     * Settings → General's Rename: the person known by the voice `id` is `name` from now on, and so is everything in the open library that
-     * names them (`Librarian.renamePerson`). `join` says the owner answered Same person to a name another voice has: they become one.
-     */
-    renameVoice(id: string, name: string, join: boolean): Promise<SettingsSnapshot>;
     /** The private model's key, which the app keeps in the Keychain and never hands to a window: a new one. */
     /** Starts downloading a hosted model, which goes on in the background; the answer is the snapshot as it is then. */
     downloadHosted(id: string): Promise<SettingsSnapshot>;
@@ -1737,10 +1691,6 @@ export interface AvanzelBridge {
     type(text: string): Promise<void>;
     /** A preview of a file of raw/attachments (a picture, a video's frame), as a data URL; null when there is none. */
     thumbnail(rel: string): Promise<string | null>;
-    /** The trigger word said into the voice trigger's microphone: its words, as speech-to-text writes them; null when none were heard. */
-    hearTriggerWord(samples: Float32Array): Promise<string | null>;
-    /** The panel's microphone is open for a trigger or stop word (true) or has closed: meanwhile the voice trigger starts and stops nothing. */
-    hearingTriggerWord(on: boolean): void;
     /** Copy as a prompt: the page, as a prompt for an agent, goes on the clipboard. False when it couldn't. */
     copyPrompt(rel: string): Promise<boolean>;
     /**
@@ -1861,8 +1811,6 @@ export interface PanelSnapshot {
     adding: AddingKind | null;
   } | null;
   callNotes: boolean;
-  /** Start a thought by voice: whether it is on, and its word (`AppSettings.voiceTrigger`). Capture's foot turns it on and names it. */
-  voiceTrigger: AppSettings["voiceTrigger"];
   /**
    * The thoughts being filed, oldest first: the first that isn't waiting is at work, and Capture shows it as the capsule's filing card;
    * the rest wait their turn, and Capture lists them under it as the queue.

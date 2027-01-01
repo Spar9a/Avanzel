@@ -179,10 +179,11 @@ describe("call notes", () => {
   });
 
   it("a yes to an older consent question isn't consent now: it is asked again once it says the voice is remembered", () => {
-    expect(CALL_CONSENT_VERSION).toBe(2);
+    expect(CALL_CONSENT_VERSION).toBe(3);
     expect(consentIsCurrent({ callConsent: true, callConsentVersion: 1 })).toBe(false);
-    expect(consentIsCurrent({ callConsent: true, callConsentVersion: 2 })).toBe(true);
-    expect(consentIsCurrent({ callConsent: false, callConsentVersion: 2 })).toBe(false);
+    expect(consentIsCurrent({ callConsent: true, callConsentVersion: 2 })).toBe(false); // it promised that Settings forgets the voices
+    expect(consentIsCurrent({ callConsent: true, callConsentVersion: 3 })).toBe(true);
+    expect(consentIsCurrent({ callConsent: false, callConsentVersion: 3 })).toBe(false);
   });
 
   it("the consent dialog says what the brief fixes, with Not now the default", () => {
@@ -191,7 +192,7 @@ describe("call notes", () => {
       [
         "In many places everyone on a call must agree to it being recorded, and some workplaces forbid recording tools. Tell the people on the call.",
         "Avanzel hears both sides on this Mac and turns them into text here. It never joins the call.",
-        "It also remembers the other person's voice on this Mac, never in your library, to name them on later calls. Settings can forget every voice.",
+        "It also remembers the other person's voice on this Mac, never in your library, to name them on later calls.",
         "When the notes are filed, the text, including other people's words, goes to your agent's provider, such as Anthropic for Claude Code or OpenAI for Codex.",
       ].join("\n\n"),
     );

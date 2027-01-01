@@ -6,13 +6,6 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isSetupStep, SETUP_STEPS, type AppSettings, type CursorKey, type DictationKey, type SetupStep, type Shortcuts } from "../shared/ipc.ts";
 
-/** The voice trigger's word until the person picks one: the app's own name. */
-export const TRIGGER_WORD = "Avanzel";
-/** The word that stops a recording by voice until the person picks one. */
-export const STOP_WORD = "Avanzel stop";
-/** The longest trigger word or phrase kept, in characters. */
-const TRIGGER_MAX = 40;
-
 export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   version: 1,
   libraryPath: null,
@@ -34,7 +27,6 @@ export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   callConsent: false,
   callConsentVersion: 0,
   cursorDictation: Object.freeze({ enabled: false, key: "right-option" }),
-  voiceTrigger: Object.freeze({ enabled: false, word: TRIGGER_WORD, stopWord: STOP_WORD }),
   checkForUpdates: true,
   offerCallNotes: true,
   agentAccess: false,
@@ -53,13 +45,6 @@ function cursorDictationOf(raw: unknown): AppSettings["cursorDictation"] {
   const known = CURSOR_KEYS.find((each) => each === given.key);
   const key: DictationKey = known ?? (given.key === "custom" && shortcut ? "custom" : "right-option");
   return { enabled: given.enabled === true, key, ...(shortcut ? { shortcut } : {}) };
-}
-
-function voiceTriggerOf(raw: unknown): AppSettings["voiceTrigger"] {
-  const given = isRecord(raw) ? raw : {};
-  const word = typeof given.word === "string" ? given.word.trim().slice(0, TRIGGER_MAX) : "";
-  const stopWord = typeof given.stopWord === "string" ? given.stopWord.trim().slice(0, TRIGGER_MAX) : "";
-  return { enabled: given.enabled === true, word: word || TRIGGER_WORD, stopWord: stopWord || STOP_WORD };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -106,7 +91,6 @@ export function normalizeSettings(raw: unknown): AppSettings {
           ? 1
           : 0,
     cursorDictation: cursorDictationOf(r.cursorDictation),
-    voiceTrigger: voiceTriggerOf(r.voiceTrigger),
     // On unless the person turned it off: a settings file from before the setting has it on.
     checkForUpdates: r.checkForUpdates !== false,
     // On unless the person turned it off, as checkForUpdates is.

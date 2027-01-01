@@ -31,7 +31,7 @@ function themPcm(): string {
 async function launchForCalls({ consent, userData, library }: { consent: boolean; userData?: string; library?: string }) {
   const lib = library ?? (await makeLibrary());
   const data = userData ?? mkdtempSync(path.join(tmpdir(), "avz-e2e-data-"));
-  if (!userData) writeFileSync(path.join(data, "settings.json"), JSON.stringify({ version: 1, callConsent: consent, callConsentVersion: consent ? 2 : 0, fileMode: "evening" }));
+  if (!userData) writeFileSync(path.join(data, "settings.json"), JSON.stringify({ version: 1, callConsent: consent, callConsentVersion: consent ? 3 : 0, fileMode: "evening" }));
   const app = await launch({
     AVANZEL_LIBRARY: lib,
     AVANZEL_USER_DATA: data,
@@ -197,7 +197,7 @@ test("a yes from before voices were remembered is asked again, once, with the se
   const [asked] = await dialogsAsked(app);
   expect((asked!.options as { detail: string }).detail).toContain("It also remembers the other person's voice on this Mac");
   await expectCallCard(app, capsule);
-  await expect.poll(() => JSON.parse(readFileSync(path.join(userData, "settings.json"), "utf8")).callConsentVersion).toBe(2);
+  await expect.poll(() => JSON.parse(readFileSync(path.join(userData, "settings.json"), "utf8")).callConsentVersion).toBe(3);
   await app.close();
 });
 

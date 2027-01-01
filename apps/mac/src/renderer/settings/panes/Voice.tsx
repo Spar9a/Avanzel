@@ -6,12 +6,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { ModelStatus } from "../../../shared/ipc.ts";
 import { downloadFailedProblem, voiceSettingsProblem } from "../../../shared/problems.ts";
 import {
-  DICTIONARY_DESCRIPTION,
   DOWNLOAD_NOT_STARTED,
   microphoneName,
   microphoneOptions,
   speechChoiceNote,
-  speechModelLine,
+  SPEECH_COMMAND_LINE,
   speechModelName,
   speechModelOption,
   speechSwitchFailedProblem,
@@ -23,7 +22,7 @@ import { attemptChange, PickButton, type PaneProps } from "../parts.tsx";
 
 const api = window.avanzel.settings;
 
-/** The microphone's row: what it is for, and the device in use, which a press changes. A choice applies at once. */
+/** The microphone's row: the device in use, which a press changes. A choice applies at once. */
 function MicrophoneRow(props: PaneProps): ReactNode {
   const { snap } = props;
   // The audio inputs this Mac lists, once the page has asked: null until then, so that a chosen microphone isn't called
@@ -37,7 +36,7 @@ function MicrophoneRow(props: PaneProps): ReactNode {
   }, []);
   const id = snap.app.microphoneId;
   return (
-    <GroupRow label="Microphone" description="Avanzel listens only while the capsule shows it listening.">
+    <GroupRow label="Microphone">
       <PickButton
         label="Microphone"
         value={microphoneName(id, devices)}
@@ -51,7 +50,7 @@ function MicrophoneRow(props: PaneProps): ReactNode {
 /** The names and terms the speech is corrected to, one per line, saved when the focus leaves the field. The draft is the window's. */
 function DictionaryGroup({ dictionary }: { dictionary: TextEdit }): ReactNode {
   return (
-    <Group label="Dictionary" note={DICTIONARY_DESCRIPTION}>
+    <Group label="Dictionary">
       <div className="settings-words">
         <LinesField label="Dictionary" edit={dictionary} />
       </div>
@@ -187,7 +186,7 @@ export function Voice({ drafts, ...props }: PaneProps & { drafts: LibraryDrafts 
       {/* The choice's reason is the group's note, not its row's: the models' names make the pop-up too wide to share a row with it. */}
       <Group label="Listening" note={choosable ? speechChoiceNote(snap.speechModels) : undefined}>
         <MicrophoneRow {...props} />
-        <GroupRow label="Speech model" description={speechModelLine(snap.voice)}>
+        <GroupRow label="Speech model" description={snap.voice.backend === "command" ? SPEECH_COMMAND_LINE : undefined}>
           <SpeechControl model={snap.model} onDownload={download} />
         </GroupRow>
         {choosable && (

@@ -47,19 +47,9 @@ different, Avanzel asks whether this is the same person. *Same person* joins the
 you to add a surname, or something only they are called. A person keeps up to five samples of their
 voice, the ones that differ most, so samples from each language you speak with them stay.
 
-**Renaming someone.** Settings → General → Calls lists the people Avanzel knows by voice, each with
-**Rename…**, for a misheard spelling or a fuller name. Everything that names them follows at once, in
-the open library, as one change you can undo with git: the voice, every call transcript, their
-person page's title (the old name stays as an alias), its file name, and every link to it. Only a page in a
-people folder counts as their person page. If something can't be changed, nothing is. When the new
-file name is taken, the page gets a number (`mark-2.md`). Then your agent writes the new name where the
-pages' text still has the old one, at once or at the evening review, as your notes are filed. A call in
-another library keeps the old name.
-
 Voices are biometric data, so they never go into your library. They are kept in Avanzel's own
 folder on this Mac (`voices.json`), readable only by your account. A voice nobody named is forgotten
-after a month. Settings → General → Calls shows how many voices Avanzel knows, and **Forget all
-voices…** forgets every one of them.
+after a month. A voice you named is kept.
 
 ## Dictating into any app
 

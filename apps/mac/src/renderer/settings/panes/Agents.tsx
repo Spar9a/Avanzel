@@ -34,7 +34,6 @@ import {
   AGENT_BRIEF_LABEL,
   AGENT_BRIEF_NOTE,
   mcpClientDescription,
-  OTHER_AGENTS_NOTE,
   OTHER_AGENTS_SWITCH,
   OWN_MODEL_STOPPED,
   OWN_MODEL_SWITCH,
@@ -502,7 +501,7 @@ function OtherAgentsGroup({ snap, onChange, attempt }: Pick<PaneProps, "snap" | 
   };
   return (
     <>
-      <Group label="Your other agents" note={OTHER_AGENTS_NOTE}>
+      <Group label="Your other agents">
         <Switch
           label="Let your other agents use this library"
           description={OTHER_AGENTS_SWITCH}

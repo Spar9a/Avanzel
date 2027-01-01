@@ -40,7 +40,6 @@ import {
   dictationWhen,
   dictationLogLine,
   DICTATION_LOG_LABEL,
-  DICTIONARY_DESCRIPTION,
   SKIP_APPS_HELP,
   skipAppsSummary,
   SKIP_NOTE,
@@ -58,7 +57,6 @@ import {
   leavesThisMacLine,
   libraryLine,
   mcpClientDescription,
-  OTHER_AGENTS_NOTE,
   OTHER_AGENTS_SWITCH,
   ADD_DEFINITION,
   canRemoveShelf,
@@ -93,13 +91,12 @@ import {
   scheduleText,
   SETTING_KEPT,
   SHOW_MORE_DICTATIONS,
-  speechModelLine,
   speechModelName,
   speechChoiceNote,
   speechModelOption,
   speechSwitchFailedProblem,
   SPEECH_MODEL_COPY,
-  SPEECH_MODEL_DESCRIPTION,
+  SPEECH_COMMAND_LINE,
   RESTART_NOT_CALLED_OFF,
   RESTART_NOT_STARTED,
   UPDATE_CHECK_NOT_STARTED,
@@ -299,42 +296,20 @@ describe("settings copy", () => {
     expect(microphoneName("b", [])).toBe("Microphone not connected");
   });
 
-  it("speechModelLine names the model in use and the languages it hears, and for a command only that it is the library's", () => {
-    expect(speechModelLine({ backend: "onnx-asr", model: "nemo-parakeet-tdt-0.6b-v3", callModel: "nemo-parakeet-tdt-0.6b-v3" })).toBe(
-      "NVIDIA Parakeet TDT 0.6B v3 turns your voice into text on this Mac, in 25 European languages including English, Ukrainian and Russian. Nothing is sent anywhere.",
-    );
-    expect(speechModelLine({ backend: "onnx-asr", model: "moondream-parakeet-ultra-0.6b", callModel: "moondream-parakeet-ultra-0.6b" })).toBe(
-      "Moondream Parakeet Ultra 0.6B turns your voice into text on this Mac, in 25 European languages including English, Ukrainian and Russian. Nothing is sent anywhere.",
-    );
-    expect(speechModelLine({ backend: "onnx-asr", model: "nemo-parakeet-tdt-0.6b-v2", callModel: "nemo-parakeet-tdt-0.6b-v2" })).toBe(
-      "NVIDIA Parakeet TDT 0.6B v2 turns your voice into text on this Mac, in English only. Nothing is sent anywhere.",
-    );
-    // A command is whatever the library's settings run: it promises neither a language nor that nothing leaves the Mac.
-    const command = "Turns your voice into text with the command in this library's settings.";
-    expect(speechModelLine({ backend: "command", model: "", callModel: "" })).toBe(command);
-    expect(speechModelLine({ backend: "command", model: "nemo-parakeet-tdt-0.6b-v2", callModel: "nemo-parakeet-tdt-0.6b-v2" })).toBe(command);
-    // TinyASR hears everything but calls, where there is a Parakeet model for them; with none, it hears those too.
-    expect(speechModelLine({ backend: "onnx-asr", model: TINYASR_MODEL, callModel: "moondream-parakeet-ultra-0.6b" })).toBe(
-      "Telegram TinyASR turns your dictation, notes and questions into text, in English, Russian and Ukrainian. Parakeet Ultra 0.6B does it for calls. Both run on this Mac, and nothing is sent anywhere.",
-    );
-    expect(speechModelLine({ backend: "onnx-asr", model: TINYASR_MODEL, callModel: TINYASR_MODEL })).toBe(
-      "Telegram TinyASR turns your voice into text on this Mac, in English, Russian and Ukrainian. Nothing is sent anywhere.",
-    );
-    // A model the engine doesn't run is told by the Notice under the row: this line claims no name and no languages for it.
-    expect(speechModelLine({ backend: "onnx-asr", model: "parakeet-v9", callModel: "parakeet-v9" })).toBe(SPEECH_MODEL_DESCRIPTION);
-    expect(SPEECH_MODEL_DESCRIPTION).toBe("Turns your voice into text on this Mac. Nothing is sent anywhere.");
+  it("a library whose voice is a command says so, and promises neither a language nor that nothing leaves the Mac", () => {
+    expect(SPEECH_COMMAND_LINE).toBe("Turns your voice into text with the command in this library's settings.");
   });
 
-  it("every speech model the engine runs has its name, maker and languages, in the engine's order", () => {
+  it("every speech model the engine runs has its name and languages, in the engine's order", () => {
     // The engine has no such fields, so this is where they are decided: a model added to the engine fails here until it is added.
     expect(Object.keys(SPEECH_MODEL_COPY)).toEqual([...SPEECH_MODELS]);
     // Silero VAD and the voice model ("Remember voices") turn no speech into words.
     expect(SPEECH_MODELS).toEqual(Object.keys(MODELS).filter((id) => id !== VAD_MODEL && id !== VOICE_MODEL));
-    expect(Object.values(SPEECH_MODEL_COPY).map((copy) => `${copy.maker} ${copy.name}: ${copy.languages}`)).toEqual([
-      "NVIDIA Parakeet TDT 0.6B v3: 25 European languages",
-      "Moondream Parakeet Ultra 0.6B: 25 European languages",
-      "NVIDIA Parakeet TDT 0.6B v2: English only",
-      "Telegram TinyASR: English, Russian and Ukrainian",
+    expect(Object.values(SPEECH_MODEL_COPY).map((copy) => `${copy.name}: ${copy.languages}`)).toEqual([
+      "Parakeet TDT 0.6B v3: 25 European languages",
+      "Parakeet Ultra 0.6B: 25 European languages",
+      "Parakeet TDT 0.6B v2: English only",
+      "TinyASR: English, Russian and Ukrainian",
     ]);
     expect(speechModelName("nemo-parakeet-tdt-0.6b-v2")).toBe("Parakeet TDT 0.6B v2");
   });
@@ -390,9 +365,6 @@ describe("settings copy", () => {
   });
 
   it("Your other agents says what they can do, and what they can't", () => {
-    expect(OTHER_AGENTS_NOTE).toBe(
-      "Claude Code, Codex, Cursor and others can look things up in your library and leave notes for the librarian. What they search and read is noted in your library's .avanzel/use folder, on this Mac only.",
-    );
     expect(OTHER_AGENTS_SWITCH).toBe(
       "They can read your library the way Ask does, and leave notes in your inbox for the librarian to file. They can't change or delete anything themselves: the librarian decides what to file.",
     );
@@ -439,9 +411,6 @@ describe("settings copy", () => {
         ),
       ),
     ).toBe("The dictionary has 501 lines, and 500 is the most it can hold. Remove the lines you use least. The setting keeps its old value.");
-    expect(DICTIONARY_DESCRIPTION).toBe(
-      "Add one at a time. Write a name the way it should appear. To fix a word the microphone gets wrong, add what it hears after an equals sign: Ollama = Alema, Polymer. Short names such as Priya, and names with accents, are corrected only with an equals entry. The names are also given to your filing agent.",
-    );
   });
 
   describe("the plain cause of a refusal", () => {

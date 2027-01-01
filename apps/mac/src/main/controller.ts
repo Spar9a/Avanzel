@@ -245,8 +245,7 @@ import {
   placeQuick,
 } from "./windows.ts";
 import { libraryPages, pagePrompt, sourcesOnlyOf, withoutItem } from "./library-pages.ts";
-import { heardTrigger, withoutStopWord } from "../shared/trigger.ts";
-import type { AddingKind, ChatTurn, ClaudeCodeSetup, FileMode, PanelPage, PanelSnapshot, PanelTab, ShelfAsk, ShelfGoing, UpdateWait, VoiceRenamed } from "../shared/ipc.ts";
+import type { AddingKind, ChatTurn, ClaudeCodeSetup, FileMode, PanelPage, PanelSnapshot, PanelTab, ShelfAsk, ShelfGoing, UpdateWait } from "../shared/ipc.ts";
 import { endMcpServers, mcpLaunch } from "./mcp-mode.ts";
 import { addToClaudeCode, execIn, isMcpClient, MCP_CLIENTS, setupSnippet } from "./mcp-setup.ts";
 
@@ -576,8 +575,6 @@ export class Controller {
   private readonly calls: CallNotes;
   /** The voices heard on calls, kept on this Mac (<userData>/voices.json), never in a library: every call's other side is told by them. */
   private readonly voices: CallVoices;
-  /** What Settings → General's last Rename did, for its row to say (`renameVoice`). */
-  private voiceRenamed: VoiceRenamed | null = null;
   /** The voice model's download under way, so that a call's start and its finish share one. */
   private voiceModelDownload: Promise<string | null> | null = null;
   /** The listening card of the call that runs, which the capsule goes back to instead of hiding (`setCapsule`); null with no call. */
@@ -814,10 +811,7 @@ export class Controller {
     this.voices = new CallVoices(path.join(userData, "voices.json"), {
       embedder: () => this.voiceEmbedder(),
       now: () => new Date(),
-      changed: () => {
-        this.refreshPanel(); // Library asks about a voice no one has named
-        this.refreshSettings(); // Settings counts the voices kept
-      },
+      changed: () => this.refreshPanel(), // Library asks about a voice no one has named
     });
     this.calls = new CallNotes(this.callHost(path.join(userData, "calls")));
     this.offer = new CallOffer(this.offerHost()); // after the calls, which its host asks about
@@ -1651,76 +1645,6 @@ export class Controller {
     this.capsuleListening = true;
     this.capsule.webContents.send("capsule:state", this.capsuleState);
     for (const command of this.heldCommands.splice(0)) this.capsule.webContents.send("capsule:command", command);
-    this.applyVoiceTrigger(); // a page that has loaded (again) listens for the trigger word if it is on
-  }
-
-  /** The voice trigger listens while it is on, with the chosen microphone, and not while it is off (`AppSettings.voiceTrigger`). */
-  private applyVoiceTrigger(): void {
-    const { voiceTrigger, microphoneId } = this.store.get();
-    this.capsuleCommand({ kind: "trigger", on: voiceTrigger.enabled, microphoneId });
-  }
-
-  /**
-   * The trigger word, said into Capture's microphone beside its field: made into words on this Mac, as speech-to-text writes them, so
-   * the word the trigger listens for is spelled as it will be heard. Its marks taken off, and a few words at most; null when nothing
-   * was heard, or it couldn't be made into words. Only the panel's own page asks.
-   */
-  async hearTriggerWord(sender: WebContents, samples: unknown): Promise<string | null> {
-    if (!this.isPanelPage(sender) || !(samples instanceof Float32Array) || samples.length === 0 || !this.vault) return null;
-    try {
-      const heard = await this.transcribe(samples);
-      const words = heard.text.replace(/[^\p{L}\p{N}'’\s-]+/gu, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 4).join(" ");
-      return words || null;
-    } catch (error) {
-      console.warn("trigger word", errorMessage(error));
-      return null;
-    }
-  }
-
-  /** The panel's microphone is open for a trigger or stop word: the voice trigger starts and stops nothing meanwhile. */
-  private panelHearsTrigger = false;
-
-  /** The panel's microphone opened (`on`) or closed for a trigger or stop word (`hearTriggerWord`). Only the panel's own page says. */
-  hearingTriggerWord(sender: WebContents, on: unknown): void {
-    if (this.isPanelPage(sender)) this.panelHearsTrigger = on === true;
-  }
-
-  /** A span of speech is being made into words for the voice trigger: the next waits, so the model is never asked twice at once. */
-  private triggerBusy = false;
-
-  /**
-   * A span of speech the voice trigger heard (only the capsule's page sends them): made into words on this Mac, and when they hold the
-   * trigger word (`heardTrigger`), a thought starts recording, as Record a thought's shortcut starts one; while a thought records, its
-   * stop word stops it, as Stop does, and the word is cut from its text. Spans that come while a question, a dictation into an app,
-   * words being made, a filing's editor or a call has the microphone or the model, or while another span is being made into words, are
-   * dropped: nothing they hold is kept, and no word of them is written anywhere.
-   */
-  async onTriggerAudio(sender: WebContents, samples: unknown): Promise<void> {
-    const { voiceTrigger } = this.store.get();
-    if (!isPageOf(sender, this.capsule) || !voiceTrigger.enabled || !(samples instanceof Float32Array) || samples.length === 0) return;
-    if (this.triggerBusy || this.panelHearsTrigger || this.calls.running || !this.vault || this.quitting) return;
-    // While a thought records, only its stop word is listened for: not in a question, a dictation into an app or setup's thought,
-    // which have their own ways to end.
-    const stoppable = (recording: Recording | null): recording is Recording =>
-      !!recording && !recording.stopping && !recording.forAsk && !recording.forCursor && !recording.forSetup;
-    const recording = this.recording;
-    if (recording && !stoppable(recording)) return;
-    const kind = this.capsuleState.kind;
-    if (!recording && (kind === "listening" || kind === "transcribing" || kind === "editing")) return;
-    this.triggerBusy = true;
-    try {
-      const heard = await this.transcribe(samples);
-      if (recording) {
-        if (this.recording === recording && stoppable(recording) && heardTrigger(heard.text, voiceTrigger.stopWord)) {
-          recording.stoppedByWord = voiceTrigger.stopWord;
-          void this.stopRecording();
-        }
-      } else if (heardTrigger(heard.text, voiceTrigger.word) && !this.recording) this.pressDictate();
-    } catch (error) {
-      console.warn("voice trigger", errorMessage(error)); // the model isn't there yet, say: the trigger waits for the next span
-    } finally {
-      this.triggerBusy = false;
-    }
   }
 
   /** A command for the capsule's recorder. Sent while its page loads, it would be lost: so it waits. */
@@ -2208,7 +2132,6 @@ export class Controller {
         if (!transcript) return; // Stop kept the recording in the inbox meanwhile: the words it made, or its failure, are dropped
         seconds = (performance.now() - started) / 1000;
         text = transcript.text.trim();
-        if (recording.stoppedByWord) text = withoutStopWord(text, recording.stoppedByWord); // the word that stopped it isn't the thought's
         engine = transcript.engine;
         heard = transcript.heard?.trim();
       }
@@ -3029,52 +2952,6 @@ export class Controller {
     }
     this.pagesVersion += 1;
     this.refreshPanel();
-  }
-
-  /**
-   * Settings → General's Rename: the person known by the voice `id` is `name` from now on (`join`: the owner said Same person to a name
-   * another voice has). In the open library, everything that names them follows at once (`Librarian.renamePerson`: the call transcripts,
-   * their page, its file name and the links to it), and the note it leaves has the agent fix the old name left in text: filed now, or, when
-   * notes wait for the evening review, left for it without a capsule card (the owner is in Settings, not recording). A library that can't
-   * be renamed in puts everything back, the voice's name too, and the window says so; one whose voice joined another's keeps the join.
-   */
-  async renameVoice(id: string, name: string, join: boolean): Promise<SettingsSnapshot> {
-    this.voiceRenamed = null;
-    const old = this.voices.rename(id, name, { join });
-    if (old === null) return this.snapshot(); // refused: the row keeps its field
-    const to = voiceName(name);
-    const joined = !this.voices.people().some((person) => person.id === id);
-    let notes: VoiceRenamed["notes"] = "none";
-    const vault = this.vault;
-    if (vault) {
-      try {
-        // No agent runs here, and no speech: a librarian with the library's settings is all a rename needs.
-        const done = await new Librarian(vault, loadSettings(vault.root)).renamePerson(old, to);
-        notes = "renamed";
-        if (this.vault === vault && this.store.get().fileMode !== "evening") {
-          this.afterCapture(done.note.path, `${old} is now called ${to}.`, null);
-        }
-      } catch (error) {
-        console.warn("rename person", error);
-        // The library put back everything it had changed (`renamePersonFiles`). A voice that only changed its name takes the old one
-        // back too, so nothing is half done and Rename can be tried again; two voices joined can't be parted, and say the notes weren't changed.
-        if (!joined) {
-          this.voices.rename(id, old);
-          throw new Error(`Avanzel couldn't rename ${old} in your library, so nothing changed. Try again.`);
-        }
-        notes = "failed";
-      }
-      this.pagesVersion += 1;
-      this.refreshPanel();
-    }
-    this.voiceRenamed = { from: old, to, joined, notes };
-    return this.snapshot();
-  }
-
-  /** Settings → General's Forget all voices: every voice kept is forgotten, and the windows say so. */
-  forgetVoices(): SettingsSnapshot {
-    this.voices.forgetAll();
-    return this.snapshot();
   }
 
   /**
@@ -6603,7 +6480,6 @@ export class Controller {
           }
         : null,
       callNotes: this.calls.running,
-      voiceTrigger: this.store.get().voiceTrigger,
       filings: this.filings.map((job) => ({
         id: job.capturePath,
         state: this.filingState(job, this.capsuleState.kind === "filing" ? this.capsuleState.onThisMac : this.transcribesOnThisMac()),
@@ -6795,7 +6671,7 @@ export class Controller {
       })),
       selectedHarness: selected,
       model: this.model,
-      voice: { backend: backend === "command" ? "command" : "onnx-asr", model, callModel: this.callModel(voice) },
+      voice: { backend: backend === "command" ? "command" : "onnx-asr", model },
       speechModels: this.speechModelInfo(voice),
       speechModelSwitch: this.speechSwitch,
       permissions: { microphone: permissionStatus("microphone"), screen: permissionStatus("screen") },
@@ -6813,7 +6689,6 @@ export class Controller {
       studyPreviewAsked: this.studyPreviewAsked,
       studyOfferDismissed: !!vault && this.store.get().studyOfferDismissed.includes(vault.root),
       mcpClients: [...MCP_CLIENTS],
-      voices: { ...this.voices.counts(), renamed: this.voiceRenamed },
       claudeCodeSetup: this.claudeCodeSetup,
     };
   }
@@ -6906,10 +6781,6 @@ export class Controller {
     }
     if (JSON.stringify(before.cursorDictation) !== JSON.stringify(after.cursorDictation)) await this.applyCursorDictation();
     if (before.offerCallNotes !== after.offerCallNotes) this.applyCallOffer();
-    if (JSON.stringify(before.voiceTrigger) !== JSON.stringify(after.voiceTrigger) || before.microphoneId !== after.microphoneId) {
-      if (before.voiceTrigger.enabled !== after.voiceTrigger.enabled || before.microphoneId !== after.microphoneId) this.applyVoiceTrigger();
-      this.refreshPanel(); // Capture shows the trigger as it is now
-    }
     this.broadcast();
     return this.snapshot();
   }
@@ -7018,15 +6889,6 @@ export class Controller {
         return { id, bytes: 0, onThisMac: false }; // a quantization the engine doesn't know: the speech row's Notice says so
       }
     });
-  }
-
-  /** The speech model that hears calls while the library's settings are `voice`. */
-  private callModel(voice: VoiceOptions): string {
-    try {
-      return voiceForCalls(voice, this.modelsDir).model;
-    } catch {
-      return voice.model; // settings the engine can't use, which the speech row's Notice says
-    }
   }
 
   /** Starts downloading the hosted model `id` (Settings → Agents); it goes on in the background and shows its progress. */

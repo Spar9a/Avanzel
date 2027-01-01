@@ -20,7 +20,6 @@ export function registerIpc(controller: Controller): void {
   on("capsule:stop-call", (e) => void controller.stopCall(e.sender));
   on("capsule:call-mic-lost", (e) => controller.callMicLost(e.sender)); // only the capsule's own page, and only while a call runs
   on("capsule:call-offer", (e, take: unknown) => controller.answerCallOffer(e.sender, take === true)); // only the capsule's own page, and only while it asks
-  handle("capsule:trigger-audio", (e, samples: unknown) => controller.onTriggerAudio(e.sender, samples));
   on("capsule:mic-error", (e, message: string) => controller.micErrorFrom(e.sender, message)); // only the capsule's own page ends a recording or a call
   on("capsule:interactive", (_e, interactive: boolean) => controller.setInteractive(interactive));
   on("capsule:drop-zone", (e, zone: unknown) => controller.setDropZone(e.sender, zone));
@@ -65,8 +64,6 @@ export function registerIpc(controller: Controller): void {
   });
   handle("panel:type", (e, text: unknown) => controller.typeFromPanel(e.sender, text));
   handle("panel:thumbnail", (e, rel: unknown) => controller.panelThumbnail(e.sender, rel));
-  handle("panel:hear-trigger-word", (e, samples: unknown) => controller.hearTriggerWord(e.sender, samples));
-  on("panel:hearing-trigger-word", (e, on: unknown) => controller.hearingTriggerWord(e.sender, on));
   handle("panel:copy-prompt", (e, rel: unknown) => controller.copyPagePrompt(e.sender, rel));
   handle("panel:ask", (e, question: unknown, history: unknown) =>
     typeof question === "string" ? controller.askFromPanel(e.sender, question, chatTurns(history)) : Promise.reject(new Error("No question.")),
@@ -119,8 +116,6 @@ export function registerIpc(controller: Controller): void {
   handle("settings:tag-list", (_e, op: unknown) => controller.changeTagList(op));
   on("settings:drop-study-preview", () => controller.dropStudyPreview());
   on("settings:dismiss-study-offer", () => controller.dismissStudyOffer());
-  handle("settings:forget-voices", () => controller.forgetVoices());
-  handle("settings:rename-voice", (_e, id: unknown, name: unknown, join: unknown) => controller.renameVoice(String(id), String(name), join === true));
   handle("settings:download-hosted", (_e, id: unknown) => controller.downloadHosted(String(id)));
   handle("settings:cancel-hosted-download", (_e, id: unknown) => controller.cancelHostedDownload(String(id)));
   handle("settings:cancel-speech-model-download", () => controller.cancelSpeechModelDownload());

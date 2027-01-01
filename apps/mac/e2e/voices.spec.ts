@@ -1,8 +1,8 @@
 // Voices on calls: a voice heard on a call that no one has named waits in <userData>/voices.json, and Library asks who it was. Save name
-// names it (later calls know them), Forget this voice drops it, and Settings → General's Forget all voices… forgets every voice.
+// names it (later calls know them), and Forget this voice drops it. Settings says nothing of voices.
 // The voice model isn't run here: the engine's tests and call-voices.test.ts cover telling voices; this is the asking and the keeping.
 import { expect, test, type Page } from "@playwright/test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { launchOn, panelOn, panelSnapshot } from "./capsule-helpers.ts";
@@ -55,9 +55,12 @@ test("(a) Library asks who an unnamed voice was, and Save name names it for late
   await expect(asked).toHaveCount(0);
   expect(statSync(path.join(userData, "voices.json")).mode & 0o777).toBe(0o600);
   expect((await panelSnapshot(app)).voiceAsks).toEqual([]);
+  // Settings lists no one: a voice's name is asked about in Library alone.
   await call(app, "hidePanel");
-  const settings = await openSettings(app);
-  await expect(paneOf(settings, "General").getByText(/Avanzel knows 1 person by voice\./)).toBeVisible();
+  const general = paneOf(await openSettings(app), "General");
+  await expect(general.getByText("Offer notes when a call starts", { exact: true })).toBeVisible();
+  await expect(general.getByText("Mark", { exact: true })).toHaveCount(0);
+  await expect(general.getByText("Voices", { exact: true })).toHaveCount(0);
   await app.close();
 });
 
@@ -102,25 +105,6 @@ test("(b) Forget this voice drops it, and Library asks nothing", async () => {
   await app.close();
 });
 
-test("(c) Forget all voices… asks first, then forgets every voice, and Library asks nothing", async () => {
-  const userData = withAVoice();
-  const { app } = await launchOn(await makeLibrary(), { AVANZEL_USER_DATA: userData });
-  const settings = await openSettings(app);
-  const general = paneOf(settings, "General");
-  await expect(general.getByText(/1 voice waits for a name in Library\./)).toBeVisible();
-  expect(general.getByRole("switch", { name: "Remember voices" })).toHaveCount(0); // always on: there is no switch
-  await general.getByRole("button", { name: "Forget all voices…", exact: true }).click();
-  await expect(general.getByText("Forget every voice Avanzel knows?", { exact: true })).toBeVisible();
-  expect(existsSync(path.join(userData, "voices.json"))).toBe(true); // nothing goes before the answer
-  await general.getByRole("button", { name: "Forget", exact: true }).click();
-  await expect.poll(() => existsSync(path.join(userData, "voices.json"))).toBe(false);
-  await expect(general.getByText(/Avanzel knows no one by voice yet\./)).toBeVisible();
-  // The button stays, disabled, so that the focus of the Forget just made isn't lost with it.
-  await expect(general.getByRole("button", { name: "Forget all voices…", exact: true })).toBeDisabled();
-  expect((await panelSnapshot(app)).voiceAsks).toEqual([]);
-  await app.close();
-});
-
 /** A userData that knows `named` by voice (each with its own direction, so no two sound alike) and, with `waiting`, one voice that waits for a name. */
 function withPeople(named: string[], waiting = false): string {
   const userData = mkdtempSync(path.join(tmpdir(), "avz-e2e-data-"));
@@ -133,49 +117,7 @@ function withPeople(named: string[], waiting = false): string {
   return userData;
 }
 
-test("(d) Settings renames a person: the voice, their call, their page, its file name and every link, and a note waits for the agent", async () => {
-  const library = await makeLibrary();
-  const call = unknownCall(library, "2026-11-30-091500-shall-we-start", "raw");
-  writeFileSync(call, readFileSync(call, "utf8").replace("speaker: Unknown speaker", "speaker: Marc").replace("Unknown speaker: ", "Marc: "));
-  mkdirSync(path.join(library, "people"), { recursive: true });
-  mkdirSync(path.join(library, "meetings"), { recursive: true });
-  writeFileSync(path.join(library, "people", "marc.md"), "---\ntitle: Marc\nshelf: people\naliases: []\n---\n# Marc\n\nWorks on the budget.\n");
-  const meeting = path.join(library, "meetings", "2026-11-30-budget.md");
-  writeFileSync(meeting, "---\ntitle: Budget\n---\n# Budget\n\nWith [[marc|Marc]]: Marc said the budget is ready.\n");
-  const userData = withPeople(["Marc", "Anna"]);
-  const { app } = await launchOn(library, { AVANZEL_USER_DATA: userData });
-  const settings = await openSettings(app);
-  const general = paneOf(settings, "General");
-  await expect(general.getByText("Last heard today")).toHaveCount(2);
-  await general.getByRole("button", { name: "Rename…" }).nth(1).click(); // sorted by name: Anna, then Marc
-  const field = general.getByRole("textbox", { name: "Their name", exact: true });
-  await expect(field).toHaveValue("Marc");
-  await expect(general.getByRole("button", { name: "Rename", exact: true })).toBeDisabled(); // the name they have
-  // A name someone else has, whose voice sounds different, asks first; Someone else asks for a way to tell them apart.
-  await field.fill("Anna");
-  await general.getByRole("button", { name: "Rename", exact: true }).click();
-  await expect(general.getByText("You already know someone called Anna, whose voice sounds different. Is this the same person?")).toBeVisible();
-  await expect(general.getByRole("button", { name: "Same person", exact: true })).toBeFocused();
-  await settings.keyboard.press("Escape"); // Esc is Someone else
-  await expect(general.getByText(/Two people can't share a name\./)).toBeVisible();
-  await expect(field).toBeFocused();
-  await expect(general.getByRole("button", { name: "Rename", exact: true })).toBeDisabled();
-  await field.fill("Mark Johnson");
-  await general.getByRole("button", { name: "Rename", exact: true }).click();
-  await expect(general.getByText("Renamed Marc to Mark Johnson. Your agent fixes the name in your notes tonight.")).toBeVisible();
-  await expect(general.getByRole("button", { name: "Rename…" }).nth(1)).toBeFocused(); // back on the row's Rename…
-  expect(voicesIn(userData).map((v) => v.name).sort()).toEqual(["Anna", "Mark Johnson"]);
-  // The library: the call, the page under its new file name, the link to it; the words are the agent's to fix.
-  expect(readFileSync(call, "utf8")).toContain("[00:03] Mark Johnson: The budget is ready.");
-  expect(existsSync(path.join(library, "people", "marc.md"))).toBe(false);
-  expect(readFileSync(path.join(library, "people", "mark-johnson.md"), "utf8")).toContain("title: Mark Johnson\n");
-  expect(readFileSync(meeting, "utf8")).toContain("With [[mark-johnson|Mark Johnson]]: Marc said the budget is ready.");
-  const notes = readdirSync(path.join(library, "inbox")).map((name) => readFileSync(path.join(library, "inbox", name), "utf8"));
-  expect(notes.filter((text) => text.includes("source: person-renamed"))).toEqual([expect.stringContaining("Marc is now called Mark Johnson.")]);
-  await app.close();
-});
-
-test("(e) Library asks whether a name someone has is the same person: Same person joins the voices", async () => {
+test("(c) Library asks whether a name someone has is the same person: Same person joins the voices", async () => {
   const userData = withPeople(["Mark"], true);
   const { app } = await launchOn(await makeLibrary(), { AVANZEL_USER_DATA: userData });
   const panel = await panelOn(app, "library");
@@ -189,7 +131,7 @@ test("(e) Library asks whether a name someone has is the same person: Same perso
   await app.close();
 });
 
-test("(f) Someone else keeps two people apart: Save name waits for a name no one has", async () => {
+test("(d) Someone else keeps two people apart: Save name waits for a name no one has", async () => {
   const userData = withPeople(["Mark"], true);
   const { app } = await launchOn(await makeLibrary(), { AVANZEL_USER_DATA: userData });
   const panel = await panelOn(app, "library");

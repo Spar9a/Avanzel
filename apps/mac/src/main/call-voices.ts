@@ -1,7 +1,6 @@
 // Voices on calls: after every call, a few seconds of the other side's speech become a voice (the engine's CAM++), compared with
 // the voices kept in <userData>/voices.json. A known one names the call; any other is an "Unknown speaker" that Library asks about once.
-// The voices never go into the library: they are biometric data, kept on this Mac only, readable by this user only, and Forget all
-// voices (Settings → General) forgets them all.
+// The voices never go into the library: they are biometric data, kept on this Mac only, readable by this user only.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -23,7 +22,7 @@ import {
   type VoiceCall,
   type VoiceIndex,
 } from "@avanzel/engine";
-import type { VoiceAsk, VoicePerson } from "../shared/ipc.ts";
+import type { VoiceAsk } from "../shared/ipc.ts";
 
 /** Library asks about this many unnamed voices at most, the most recently heard first. */
 export const MAX_VOICE_ASKS = 3;
@@ -38,7 +37,7 @@ export interface VoicesHost {
   /** The voice model, loaded (downloaded first if need be); null when it can't be had now. Released after each call. */
   embedder(): Promise<Embedder | null>;
   now(): Date;
-  /** The voices changed: Library's questions and Settings follow. */
+  /** The voices changed: Library's questions follow. */
   changed(): void;
 }
 
@@ -113,23 +112,9 @@ export class CallVoices {
       }));
   }
 
-  /** The people known by voice, by name (as they sort in the owner's language), for Settings to list and rename. */
-  people(): VoicePerson[] {
-    return this.index.voices
-      .filter((v) => v.name !== null)
-      .map((v) => ({ id: v.id, name: v.name!, lastHeard: v.lastHeard, alike: namedLike(this.index, v.id) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  /** The names of the people known by voice. */
+  /** The names of the people known by voice, as they sort in the owner's language. */
   names(): string[] {
-    return this.people().map((person) => person.name);
-  }
-
-  /** How many people are kept by name, and how many voices wait for one; and the people. */
-  counts(): { named: number; unnamed: number; people: VoicePerson[] } {
-    const people = this.people();
-    return { named: people.length, unnamed: this.index.voices.length - people.length, people };
+    return this.index.voices.flatMap((v) => v.name ?? []).sort((a, b) => a.localeCompare(b));
   }
 
   /** The unnamed voice `voiceId` was the "Unknown speaker" of `call` (its library and capture id): naming the voice names that call too. */
@@ -155,29 +140,9 @@ export class CallVoices {
     return voice!.calls ?? [];
   }
 
-  /**
-   * The person known by the voice `id` is `name` from now on (`name`'s rules), and the name they had comes back, for the caller to rename
-   * them in the library; null when nothing changed: a voice gone or unnamed, an empty name, the same name, or one taken by someone else.
-   */
-  rename(id: string, name: string, { join = false }: { join?: boolean } = {}): string | null {
-    const old = this.index.voices.find((v) => v.id === id)?.name ?? null;
-    if (old === null || voiceName(name) === old) {
-      this.host.changed();
-      return null;
-    }
-    return this.name(id, name, { join }) === null ? null : old;
-  }
-
   /** The voice `id` is forgotten. */
   forget(id: string): void {
     if (this.index.voices.some((v) => v.id === id)) this.save(forgetVoice(this.index, id));
-  }
-
-  /** Every voice is forgotten, and the file goes. */
-  forgetAll(): void {
-    this.index = emptyVoices();
-    rmSync(this.file, { force: true });
-    this.host.changed();
   }
 
   /**

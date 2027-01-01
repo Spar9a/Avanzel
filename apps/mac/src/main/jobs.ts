@@ -54,8 +54,6 @@ export interface Recording {
   timeUp?: () => void;
   /** Date.now() when it was paused, while it is; null while it listens. */
   pausedAt?: number | null;
-  /** The stop word, when the voice trigger heard it stop this recording: it is cut from the end of its words (`withoutStopWord`). */
-  stoppedByWord?: string;
   /** Asked to stop (the shortcut, the menu or the time limit); its audio is on the way. */
   stopping: boolean;
 }

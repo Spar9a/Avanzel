@@ -221,7 +221,6 @@ test("the microphone's pop-up lists System default first, and saves the choice",
   const settings = await openSettings(app, "Voice");
   // The button says what it chooses and the microphone in use, so VoiceOver hears both.
   await expect(settings.getByRole("button", { name: "Microphone: Microphone not connected", exact: true })).toBeVisible();
-  await expect(settings.getByText("Avanzel listens only while the capsule shows it listening.", { exact: true })).toBeVisible();
   await snap(settings, "settings-voice-microphone");
 
   // A list that closes without a pick saves nothing. System default comes first, and the microphone in use isn't in it.
@@ -270,7 +269,6 @@ test("the microphone row doesn't call a connected microphone missing while the d
   await toolbarItem(settings, "Voice").click();
   // The page has asked and hasn't been answered: the row has no name to show, and doesn't say the microphone is gone.
   await expect.poll(() => settings.evaluate(() => typeof (window as unknown as DeviceProbe).answer)).toBe("function");
-  await expect(settings.getByText("Avanzel listens only while the capsule shows it listening.", { exact: true })).toBeVisible();
   await expect(settings.getByText("Microphone not connected", { exact: true })).toHaveCount(0);
   // Answered, the row names it, and it never said otherwise.
   await settings.evaluate(() => (window as unknown as DeviceProbe).answer());
