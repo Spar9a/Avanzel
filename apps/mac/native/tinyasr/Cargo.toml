@@ -1,0 +1,16 @@
+[package]
+name = "avanzel-tinyasr"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+
+# TinyASR's source, unchanged, at commit 82df8aaa266baacd80f54f80459028dd24e55b31 (README.md says why it is here and how to move it).
+[dependencies]
+tinyasr = { path = "vendor/tinyasr" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

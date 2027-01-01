@@ -4,6 +4,7 @@ import {
   modelBytes,
   MODELS,
   SPEECH_MODELS,
+  TINYASR_MODEL,
   suggestFolder,
   VAD_MODEL,
   VOICE_MODEL,
@@ -94,6 +95,7 @@ import {
   SHOW_MORE_DICTATIONS,
   speechModelLine,
   speechModelName,
+  speechChoiceNote,
   speechModelOption,
   speechSwitchFailedProblem,
   SPEECH_MODEL_COPY,
@@ -298,21 +300,28 @@ describe("settings copy", () => {
   });
 
   it("speechModelLine names the model in use and the languages it hears, and for a command only that it is the library's", () => {
-    expect(speechModelLine({ backend: "onnx-asr", model: "nemo-parakeet-tdt-0.6b-v3" })).toBe(
+    expect(speechModelLine({ backend: "onnx-asr", model: "nemo-parakeet-tdt-0.6b-v3", callModel: "nemo-parakeet-tdt-0.6b-v3" })).toBe(
       "NVIDIA Parakeet TDT 0.6B v3 turns your voice into text on this Mac, in 25 European languages including English, Ukrainian and Russian. Nothing is sent anywhere.",
     );
-    expect(speechModelLine({ backend: "onnx-asr", model: "moondream-parakeet-ultra-0.6b" })).toBe(
+    expect(speechModelLine({ backend: "onnx-asr", model: "moondream-parakeet-ultra-0.6b", callModel: "moondream-parakeet-ultra-0.6b" })).toBe(
       "Moondream Parakeet Ultra 0.6B turns your voice into text on this Mac, in 25 European languages including English, Ukrainian and Russian. Nothing is sent anywhere.",
     );
-    expect(speechModelLine({ backend: "onnx-asr", model: "nemo-parakeet-tdt-0.6b-v2" })).toBe(
+    expect(speechModelLine({ backend: "onnx-asr", model: "nemo-parakeet-tdt-0.6b-v2", callModel: "nemo-parakeet-tdt-0.6b-v2" })).toBe(
       "NVIDIA Parakeet TDT 0.6B v2 turns your voice into text on this Mac, in English only. Nothing is sent anywhere.",
     );
     // A command is whatever the library's settings run: it promises neither a language nor that nothing leaves the Mac.
     const command = "Turns your voice into text with the command in this library's settings.";
-    expect(speechModelLine({ backend: "command", model: "" })).toBe(command);
-    expect(speechModelLine({ backend: "command", model: "nemo-parakeet-tdt-0.6b-v2" })).toBe(command);
+    expect(speechModelLine({ backend: "command", model: "", callModel: "" })).toBe(command);
+    expect(speechModelLine({ backend: "command", model: "nemo-parakeet-tdt-0.6b-v2", callModel: "nemo-parakeet-tdt-0.6b-v2" })).toBe(command);
+    // TinyASR hears everything but calls, where there is a Parakeet model for them; with none, it hears those too.
+    expect(speechModelLine({ backend: "onnx-asr", model: TINYASR_MODEL, callModel: "moondream-parakeet-ultra-0.6b" })).toBe(
+      "Telegram TinyASR turns your dictation, notes and questions into text, in English, Russian and Ukrainian. Parakeet Ultra 0.6B does it for calls. Both run on this Mac, and nothing is sent anywhere.",
+    );
+    expect(speechModelLine({ backend: "onnx-asr", model: TINYASR_MODEL, callModel: TINYASR_MODEL })).toBe(
+      "Telegram TinyASR turns your voice into text on this Mac, in English, Russian and Ukrainian. Nothing is sent anywhere.",
+    );
     // A model the engine doesn't run is told by the Notice under the row: this line claims no name and no languages for it.
-    expect(speechModelLine({ backend: "onnx-asr", model: "parakeet-v9" })).toBe(SPEECH_MODEL_DESCRIPTION);
+    expect(speechModelLine({ backend: "onnx-asr", model: "parakeet-v9", callModel: "parakeet-v9" })).toBe(SPEECH_MODEL_DESCRIPTION);
     expect(SPEECH_MODEL_DESCRIPTION).toBe("Turns your voice into text on this Mac. Nothing is sent anywhere.");
   });
 
@@ -325,8 +334,15 @@ describe("settings copy", () => {
       "NVIDIA Parakeet TDT 0.6B v3: 25 European languages",
       "Moondream Parakeet Ultra 0.6B: 25 European languages",
       "NVIDIA Parakeet TDT 0.6B v2: English only",
+      "Telegram TinyASR: English, Russian and Ukrainian",
     ]);
     expect(speechModelName("nemo-parakeet-tdt-0.6b-v2")).toBe("Parakeet TDT 0.6B v2");
+  });
+
+  it("the choice's note tells of TinyASR only where it is offered", () => {
+    const parakeet = { id: "nemo-parakeet-tdt-0.6b-v3", bytes: 1, onThisMac: true };
+    expect(speechChoiceNote([parakeet])).toBe("A model that hears English only never writes your words in another alphabet.");
+    expect(speechChoiceNote([parakeet, { id: TINYASR_MODEL, bytes: 1, onThisMac: false }])).toMatch(/TinyASR is new: .+ calls go on with a Parakeet model when this Mac has one\.$/);
   });
 
   it("speechModelOption gives the name, the languages and the size, and says a model not on this Mac is downloaded", () => {

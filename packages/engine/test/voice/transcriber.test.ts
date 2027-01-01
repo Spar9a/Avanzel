@@ -45,9 +45,9 @@ describe("makeTranscriber", () => {
 
   it("rejects models and quantizations it cannot run", async () => {
     await expect(makeTranscriber(voice({ model: "whisper-base" }), tempDir())).rejects.toThrow(/whisper-base/);
-    // Silero VAD is a known model, but not one to transcribe with; the message lists the Parakeet models.
+    // Silero VAD is a known model, but not one to transcribe with; the message lists the speech models.
     await expect(makeTranscriber(voice({ model: "silero-vad" }), tempDir())).rejects.toThrow(
-      /'silero-vad' is not supported; use "nemo-parakeet-tdt-0\.6b-v3", "moondream-parakeet-ultra-0\.6b" or "nemo-parakeet-tdt-0\.6b-v2"\./,
+      /'silero-vad' is not supported; use "nemo-parakeet-tdt-0\.6b-v3", "moondream-parakeet-ultra-0\.6b", "nemo-parakeet-tdt-0\.6b-v2" or "tinyasr-en-ru-uk"\./,
     );
     await expect(makeTranscriber(voice({ quantization: "fp16" }), tempDir())).rejects.toThrow(AvanzelError);
   });

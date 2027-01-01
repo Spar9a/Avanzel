@@ -16,12 +16,16 @@ describe("build config", () => {
     );
   });
 
-  it("the packaged app carries the call-notes and cursor helpers, and signing covers both", () => {
+  it("the packaged app carries the call-notes, cursor and TinyASR helpers, and signing covers each", () => {
     const signing = readFileSync(fileURLToPath(new URL("../scripts/signing.mjs", import.meta.url)), "utf8");
     const dist = (JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { scripts: Record<string, string> }).scripts.dist;
     expect(builderConfig).toMatch(/from: native\/calltap\/build\n\s+to: calltap\n\s+filter: \["avanzel-calltap"\]/);
     expect(builderConfig).toMatch(/from: native\/cursor\/build\n\s+to: cursor\n\s+filter: \["avanzel-cursor"\]/);
+    expect(builderConfig).toMatch(/from: native\/tinyasr\/build\n\s+to: tinyasr\n\s+filter: \["avanzel-tinyasr"\]/);
     expect(signing).toContain("avanzel-calltap");
+    expect(signing).toContain("avanzel-tinyasr");
+    expect(releaseConfig).toContain("/Contents/Resources/tinyasr/avanzel-tinyasr$");
+    expect(dist).toContain("build-tinyasr.mjs");
     expect(signing).toContain("avanzel-cursor");
     expect(dist).toContain("build-calltap.mjs");
     expect(dist).toContain("build-cursor.mjs");

@@ -313,6 +313,12 @@ export const SPEECH_MODEL_COPY: Readonly<Record<string, { name: string; maker: s
     hears: "in 25 European languages including English, Ukrainian and Russian",
   },
   "nemo-parakeet-tdt-0.6b-v2": { name: "Parakeet TDT 0.6B v2", maker: "NVIDIA", languages: "English only", hears: "in English only" },
+  "tinyasr-en-ru-uk": {
+    name: "TinyASR",
+    maker: "Telegram",
+    languages: "English, Russian and Ukrainian",
+    hears: "in English, Russian and Ukrainian",
+  },
 };
 
 /** A speech model by its maker's name for it ("Parakeet TDT 0.6B v2"); one not added yet goes by the engine's (the test catches that). */
@@ -331,8 +337,15 @@ export function speechModelOption(info: SpeechModelInfo): string {
   return info.onThisMac ? `${name}, ${size}` : `${name}, ${size} to download`;
 }
 
-/** The Listening group's note, under the choice of model: why someone would choose. That a download stops nothing is the download's row's to say. */
-export const SPEECH_CHOICE_NOTE = "A model that hears English only never writes your words in another alphabet.";
+/**
+ * The Listening group's note, under the choice of model: why someone would choose, TinyASR only where the choice offers it. That a
+ * download stops nothing is the download's row's to say.
+ */
+export function speechChoiceNote(models: readonly SpeechModelInfo[]): string {
+  const english = "A model that hears English only never writes your words in another alphabet.";
+  if (!models.some(({ id }) => id === "tinyasr-en-ru-uk")) return english;
+  return `${english} TinyASR is new: it uses much less energy and memory, and may mishear more. It is made for one person speaking, so calls go on with a Parakeet model when this Mac has one.`;
+}
 
 /** The download row of a chosen speech model: which one downloads, and that dictation isn't stopped by it. */
 export const speechSwitchLine = (id: string): string =>
@@ -360,6 +373,10 @@ export function speechModelLine(voice: SettingsSnapshot["voice"]): string {
   if (voice.backend === "command") return "Turns your voice into text with the command in this library's settings.";
   const copy = SPEECH_MODEL_COPY[voice.model];
   if (!copy) return SPEECH_MODEL_DESCRIPTION;
+  // One model hears everything, calls too, unless the engine hears calls with another: then the row says which hears what.
+  if (voice.callModel !== voice.model) {
+    return `${copy.maker} ${copy.name} turns your dictation, notes and questions into text, ${copy.hears}. ${speechModelName(voice.callModel)} does it for calls. Both run on this Mac, and nothing is sent anywhere.`;
+  }
   return `${copy.maker} ${copy.name} turns your voice into text on this Mac, ${copy.hears}. Nothing is sent anywhere.`;
 }
 
@@ -368,7 +385,7 @@ export function speechModelLine(voice: SettingsSnapshot["voice"]): string {
  * anywhere, and then the pane says where it goes. The words, and any screen captured with a comment, go to the agent. While the
  * owner's other agents are let in (`agentAccess`), it says they can read the library and that what they read goes to their providers.
  */
-export function leavesThisMacLine(voice: SettingsSnapshot["voice"], agentAccess = false): string {
+export function leavesThisMacLine(voice: Pick<SettingsSnapshot["voice"], "backend" | "model">, agentAccess = false): string {
   const where = voice.backend === "command" ? "Your voice goes to the command in this library's settings." : "Your voice never leaves this Mac.";
   // While other agents are let in, the words don't go only to the agent chosen.
   const line = `${where} Your words, and any screen you capture with a comment, go ${agentAccess ? "" : "only "}to the agent you chose, the same way your code already does.`;

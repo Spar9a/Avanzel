@@ -10,7 +10,7 @@ import {
   DOWNLOAD_NOT_STARTED,
   microphoneName,
   microphoneOptions,
-  SPEECH_CHOICE_NOTE,
+  speechChoiceNote,
   speechModelLine,
   speechModelName,
   speechModelOption,
@@ -185,7 +185,7 @@ export function Voice({ drafts, ...props }: PaneProps & { drafts: LibraryDrafts 
   return (
     <Stack gap={20}>
       {/* The choice's reason is the group's note, not its row's: the models' names make the pop-up too wide to share a row with it. */}
-      <Group label="Listening" note={choosable ? SPEECH_CHOICE_NOTE : undefined}>
+      <Group label="Listening" note={choosable ? speechChoiceNote(snap.speechModels) : undefined}>
         <MicrophoneRow {...props} />
         <GroupRow label="Speech model" description={speechModelLine(snap.voice)}>
           <SpeechControl model={snap.model} onDownload={download} />

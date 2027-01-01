@@ -62,6 +62,9 @@ import {
   selectHarness,
   SPEECH_MODELS,
   speechModels,
+  TINYASR_MODEL,
+  voiceForCalls,
+  withItsVad,
   VAD_MODEL,
   VOICE_MODEL,
   VOICE_MODEL_FILE,
@@ -157,6 +160,7 @@ import { voiceAskLine } from "../shared/voices.ts";
 import { CallOffer, callAppName, type OfferedApp, type OfferHost } from "./call-offer.ts";
 import { CallTap } from "./calltap.ts";
 import { cleanSpeechModel, fakeCallTranscriber, fakeTranscript, patchedSettings, withoutHostedModel } from "./dictionary-settings.ts";
+import { tinyasrPath } from "./tinyasr-helper.ts";
 import { TranscriberCache } from "./transcriber-cache.ts";
 import { browserWindow, frontContext } from "./front-app.ts";
 import { electronClipboard } from "./cursor-clipboard.ts";
@@ -187,7 +191,7 @@ import { HostedModels } from "./hosted.ts";
 import { cleanPastedKey, generatePrivateKey, PLAIN_CIPHER, PrivateKeyStore } from "./private-key.ts";
 import { keychainCipher } from "./private-key-keychain.ts";
 import { forgetKept, logDictation } from "./library-log.ts";
-import { LiveWords } from "./live-words.ts";
+import { LiveWords, StreamedWords, type WordsAsSaid } from "./live-words.ts";
 import { filedLine, reviewProgress, speechProblemOf, waitingLine, type MenuInput } from "./menu-model.ts";
 import { saysNothingHeard } from "./silence.ts";
 import { rowPage, stepThrottle, withStep, withWritten, type StepThrottle } from "./narration.ts";
@@ -278,6 +282,8 @@ type AreaTarget = { recording: Recording } | { page: string } | { thought: true 
 const AUDIO_TIMEOUT_MS = (process.env.AVANZEL_TEST === "1" && Number(process.env.AVANZEL_AUDIO_TIMEOUT_MS)) || 15_000;
 // How long a transcription runs before the capsule's card turns slow and offers Stop (tests shorten it).
 const TRANSCRIBE_STOP_MS = (process.env.AVANZEL_TEST === "1" && Number(process.env.AVANZEL_TRANSCRIBE_STOP_MS)) || 20_000;
+/** How long after the last call was heard the model kept only for calls stays loaded (`callSpeech`). */
+const CALL_SPEECH_IDLE_MS = 10 * 60_000;
 // How long AVANZEL_FAKE_TRANSCRIPT, the stand-in for the speech model, takes to give its words: a test sets it to have one run long.
 const FAKE_TRANSCRIPT_DELAY_MS = (process.env.AVANZEL_TEST === "1" && Number(process.env.AVANZEL_FAKE_TRANSCRIPT_DELAY_MS)) || 0;
 // How long the download's progress stays in the capsule by itself; Settings → Voice keeps showing it (tests change it).
@@ -549,7 +555,7 @@ export class Controller {
    */
   private cursorGeneration = 0;
   /** The words of the recording that listens, as they are said, when they can be made on this Mac (`liveWordsFor`). */
-  private liveWords: LiveWords | null = null;
+  private liveWords: WordsAsSaid | null = null;
   /** A dictation's words are being made (`heardForCursor`), so dropping it must tell the session that they won't come. */
   private cursorRecognising = false;
   /** The words of the last copy prompt or `dictation-sent` bar, which its Copy button copies (`copy-dictation`). */
@@ -632,12 +638,10 @@ export class Controller {
    * is applied on each use, so editing it never reloads the model. Making one costs nothing (the model loads on first use); one the
    * settings can't make reports why on use.
    */
-  private readonly speech = new TranscriberCache((voice) =>
-    makeTranscriber(voice, this.modelsDir).catch((error: unknown): Transcriber => ({
-      engine: "none",
-      transcribe: () => Promise.reject(error),
-    })),
-  );
+  private readonly speech = this.speechCache();
+  /** The Parakeet model that calls are heard with while the library's own is TinyASR (`voiceForCalls`): loaded for a call, and let go after. */
+  private readonly callSpeech = this.speechCache();
+  private callSpeechIdle: NodeJS.Timeout | null = null;
   private model: ModelStatus = { kind: "missing", bytes: 0 };
   /** A speech model chosen in Settings → Voice that is downloading, or whose download failed, before the library moves to it. */
   private speechSwitch: SpeechModelSwitch | null = null;
@@ -996,9 +1000,19 @@ export class Controller {
     return this.speech.for(voice);
   }
 
+  private speechCache(): TranscriberCache {
+    return new TranscriberCache((voice) =>
+      makeTranscriber(voice, this.modelsDir, { tinyasr: tinyasrPath() }).catch((error: unknown): Transcriber => ({
+        engine: "none",
+        transcribe: () => Promise.reject(error),
+      })),
+    );
+  }
+
   /** Lets the speech-to-text engine go: it frees its model (Parakeet's is ~700 MB) once the transcriptions in progress end. */
   private dropTranscriber(): void {
     this.speech.drop();
+    this.callSpeech.drop();
   }
 
   /**
@@ -2296,12 +2310,21 @@ export class Controller {
    * The words of `recording` for its listening card while they are said. Null when the library's speech-to-text is a command, which can run
    * anywhere and cost anything, and is not to be asked once a second.
    */
-  private liveWordsFor(recording: Recording): LiveWords | null {
+  private liveWordsFor(recording: Recording): WordsAsSaid | null {
     if (!this.transcribesOnThisMac()) return null;
-    return new LiveWords({
-      recognise: async (samples) => (await this.transcribe(samples)).text,
-      show: (words) => this.changeListening(recording, (state) => (words ? { ...state, words } : withoutWords(state))),
-    });
+    const show = (words: string) => this.changeListening(recording, (state) => (words ? { ...state, words } : withoutWords(state)));
+    if (this.hearsAsItGoes()) return new StreamedWords({ model: () => this.transcriberFor(loadSettings(this.requireVault().root).voice), show });
+    return new LiveWords({ recognise: async (samples) => (await this.transcribe(samples)).text, show });
+  }
+
+  /** Whether the library's speech model is TinyASR, which gives the words as they are said by itself. Not when a test gives the words. */
+  private hearsAsItGoes(): boolean {
+    if (process.env.AVANZEL_FAKE_TRANSCRIPT !== undefined) return false;
+    try {
+      return this.voiceOptions().model === TINYASR_MODEL;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -3213,7 +3236,14 @@ export class Controller {
   private async callTranscriber(): Promise<Transcriber> {
     const fake = process.env.AVANZEL_FAKE_TRANSCRIPT;
     const voice = loadSettings(this.requireVault().root).voice;
-    if (fake === undefined) return this.speech.for(voice, { aliasesOnly: true });
+    if (fake === undefined) {
+      const forCalls = voiceForCalls(voice, this.modelsDir);
+      if (forCalls.model === voice.model) return this.speech.for(voice, { aliasesOnly: true });
+      if (this.callSpeechIdle) clearTimeout(this.callSpeechIdle);
+      this.callSpeechIdle = setTimeout(() => this.callSpeech.drop(), CALL_SPEECH_IDLE_MS); // waits for a transcription still running
+      this.callSpeechIdle.unref();
+      return this.callSpeech.for(forCalls, { aliasesOnly: true });
+    }
     return fakeCallTranscriber(fake, voice);
   }
 
@@ -6765,7 +6795,7 @@ export class Controller {
       })),
       selectedHarness: selected,
       model: this.model,
-      voice: { backend: backend === "command" ? "command" : "onnx-asr", model },
+      voice: { backend: backend === "command" ? "command" : "onnx-asr", model, callModel: this.callModel(voice) },
       speechModels: this.speechModelInfo(voice),
       speechModelSwitch: this.speechSwitch,
       permissions: { microphone: permissionStatus("microphone"), screen: permissionStatus("screen") },
@@ -6979,14 +7009,24 @@ export class Controller {
    */
   private speechModelInfo(voice: VoiceOptions): SpeechModelInfo[] {
     const { quantization } = voice;
-    return SPEECH_MODELS.map((id) => {
+    const canRunTinyasr = tinyasrPath() !== null;
+    return SPEECH_MODELS.filter((id) => id !== TINYASR_MODEL || canRunTinyasr).map((id) => {
       try {
         if (locateModel(id, this.modelsDir, quantization) !== null) return { id, bytes: modelBytes(id, quantization), onThisMac: true };
-        return { id, bytes: downloadSize(missingModels([id, VAD_MODEL], this.modelsDir, quantization), this.modelsDir, quantization), onThisMac: false };
+        return { id, bytes: downloadSize(missingModels(withItsVad(id), this.modelsDir, quantization), this.modelsDir, quantization), onThisMac: false };
       } catch {
         return { id, bytes: 0, onThisMac: false }; // a quantization the engine doesn't know: the speech row's Notice says so
       }
     });
+  }
+
+  /** The speech model that hears calls while the library's settings are `voice`. */
+  private callModel(voice: VoiceOptions): string {
+    try {
+      return voiceForCalls(voice, this.modelsDir).model;
+    } catch {
+      return voice.model; // settings the engine can't use, which the speech row's Notice says
+    }
   }
 
   /** Starts downloading the hosted model `id` (Settings → Agents); it goes on in the background and shows its progress. */
@@ -7413,8 +7453,8 @@ export class Controller {
       const ids = speechModels(voice);
       const missing = missingModels(ids, this.modelsDir, voice.quantization);
       if (missing.length) return { kind: "missing", bytes: downloadSize(missing, this.modelsDir, voice.quantization) };
-      const [parakeet] = ids; // none for a command
-      return { kind: "ready", dir: parakeet ? (locateModel(parakeet, this.modelsDir, voice.quantization) ?? "") : "" };
+      const [speech] = ids; // none for a command
+      return { kind: "ready", dir: speech ? (locateModel(speech, this.modelsDir, voice.quantization) ?? "") : "" };
     } catch (error) {
       return { kind: "error", cause: "settings", message: errorMessage(error), resumable: false };
     }

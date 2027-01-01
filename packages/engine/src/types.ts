@@ -27,11 +27,24 @@ export interface Transcriber {
    */
   transcribeSegments?(samples: Float32Array, sampleRate?: number): Promise<TimedText[]>;
   /**
+   * Hears a recording while it is said: `show` gets all the words so far each time they change, a preview that may still change.
+   * Optional: only a model that hears as it goes has it; the others are asked again and again for what was said (the app's LiveWords).
+   */
+  live?(show: (words: string) => void): LiveHearing;
+  /**
    * Waits for the transcriptions in progress, then frees the model (Parakeet's is ~700 MB). The transcriber from
    * `makeTranscriber` loads it again on its next `transcribe`; a `ParakeetTranscriber` refuses to transcribe any more.
    * Optional, so a transcriber made elsewhere (the app's stand-in) need not have it.
    */
   release?(): Promise<void>;
+}
+
+/** A recording being heard as it is said (`Transcriber.live`). */
+export interface LiveHearing {
+  /** The next 16 kHz mono samples. */
+  add(samples: Float32Array): void;
+  /** The recording has ended: nothing more is shown. */
+  stop(): void;
 }
 
 /** The `[voice]` table of `.avanzel/config.toml`, as the voice half needs it. */

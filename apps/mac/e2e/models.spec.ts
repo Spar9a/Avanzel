@@ -33,6 +33,7 @@ const PARAKEET = "nemo-parakeet-tdt-0.6b-v3";
 /** Parakeet's English-only sibling, which the library's config.toml may name. */
 const PARAKEET_ENGLISH = "nemo-parakeet-tdt-0.6b-v2";
 const SILERO = "silero-vad";
+const TINYASR_HELPER = path.resolve(import.meta.dirname, "../native/tinyasr/build/avanzel-tinyasr");
 
 /** The pinned sizes of model `id`'s int8 files, added up. */
 const pinnedSize = (id: string) => MODELS[id]!.files.int8!.reduce((sum, name) => sum + MODELS[id]!.digests[name]!.size, 0);
@@ -166,6 +167,8 @@ test("Settings → Voice offers the speech models by their languages and size, a
     { label: "Parakeet TDT 0.6B v3: 25 European languages, 670 MB", checked: true },
     { label: "Parakeet Ultra 0.6B: 25 European languages, 670 MB to download", checked: false },
     { label: "Parakeet TDT 0.6B v2: English only, 661 MB", checked: false },
+    // Offered only by an app built with its helper (scripts/build-tinyasr.mjs).
+    ...(existsSync(TINYASR_HELPER) ? [{ label: "TinyASR: English, Russian and Ukrainian, 39 MB to download", checked: false }] : []),
   ]);
   await pickIn(settings, "Choose a model", "Parakeet TDT 0.6B v2: English only, 661 MB");
   // Saved to the library, and the row says what the new one hears; it is here, so nothing downloads.

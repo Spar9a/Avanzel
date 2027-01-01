@@ -33,6 +33,7 @@ const LIBRARY_VALIDATION = "com.apple.security.cs.disable-library-validation";
 const HELPERS = [
   { name: "avanzel-calltap", built: "native/calltap/build/avanzel-calltap", inApp: "Contents/Resources/calltap/avanzel-calltap", identifier: "app.avanzel.mac.calltap", entitlements: "build/entitlements.calltap.plist" },
   { name: "avanzel-cursor", built: "native/cursor/build/avanzel-cursor", inApp: "Contents/Resources/cursor/avanzel-cursor", identifier: "app.avanzel.mac.cursor", entitlements: null },
+  { name: "avanzel-tinyasr", built: "native/tinyasr/build/avanzel-tinyasr", inApp: "Contents/Resources/tinyasr/avanzel-tinyasr", identifier: "app.avanzel.mac.tinyasr", entitlements: null },
 ];
 
 // Electron's fuses as the two electron-builder configs set them, by their place in the fuse wire (@electron/fuses).
@@ -374,11 +375,11 @@ async function main() {
   step("Building the helpers, the icon and the app's code");
   rmSync(out, { recursive: true, force: true });
   // build.mjs makes a release's bundle, which refuses a debugger's switches (src/main/debug-switches.ts).
-  for (const script of ["build-calltap.mjs", "build-cursor.mjs", "make-icon.mjs", "build.mjs"]) {
+  for (const script of ["build-calltap.mjs", "build-cursor.mjs", "build-tinyasr.mjs", "make-icon.mjs", "build.mjs"]) {
     run(process.execPath, [path.join("scripts", script)], { env: { ...childEnv, AVANZEL_RELEASE_BUILD: "1" } });
   }
   for (const helper of HELPERS) {
-    if (!existsSync(path.join(mac, helper.built))) stop(`${helper.built} wasn't built, and a release needs it. Is swiftc installed? (xcode-select --install)`);
+    if (!existsSync(path.join(mac, helper.built))) stop(`${helper.built} wasn't built, and a release needs it. Are swiftc (xcode-select --install) and cargo (rustup.rs) installed?`);
   }
 
   // The entitlements this build is signed with. A --local build turns library validation off in the app and in

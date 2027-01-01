@@ -14,6 +14,8 @@ export interface ModelSpec {
   repo: string;
   /** Hugging Face commit every file is downloaded from; the digests are for it. */
   revision: string;
+  /** The folder of the repo the files are in; its top when unset. */
+  folder?: string;
   /** Files the model needs, by quantization: "int8" or "" (full precision). */
   files: Readonly<Record<string, readonly string[]>>;
   /** Size in bytes and lowercase hex SHA-256 of every file listed in `files`. */
@@ -24,6 +26,11 @@ type Digest = ModelSpec["digests"][string];
 
 /** Silero VAD, which splits recordings longer than 25 s for Parakeet. */
 export const VAD_MODEL = "silero-vad";
+
+/** TinyASR for English, Russian and Ukrainian: small and light, and heard by a process of its own (tinyasr.ts). */
+export const TINYASR_MODEL = "tinyasr-en-ru-uk";
+/** TINYASR_MODEL's files, as the process takes them: the recogniser, its own Silero VAD and the language detector. */
+export const TINYASR_FILES = ["en-ru-uk.tzf.gz", "silero_vad.onnx.gz", "tinylid.bin.gz"] as const;
 
 /** CAM++, which turns a few seconds of someone's speech into the numbers that tell their voice from others' ("Remember voices"). */
 export const VOICE_MODEL = "campplus-voxceleb";
@@ -82,6 +89,18 @@ export const MODELS: Readonly<Record<string, ModelSpec>> = {
     "encoder-model.onnx.data": { size: 2435420160, sha256: "4dab7362d4874d85965045b1e41b2d61dd2cc0fb25671a7f6b3dc47bf120cc41" },
     "decoder_joint-model.onnx": { size: 35792059, sha256: "cbb52a07bd70ab5b67f8439d4b3cd8704b18467b4430bcacb5adabe154b8d191" },
   }),
+  // TinyASR's weights (Apache-2.0), for the source in apps/mac/native/tinyasr: the two move together (2027-01-01).
+  [TINYASR_MODEL]: {
+    repo: "TelegramMessenger/TinyASR",
+    revision: "688bb321efd4609a4ff1378647faba0a6ce4e48e",
+    folder: "models",
+    files: { int8: TINYASR_FILES, "": TINYASR_FILES },
+    digests: {
+      "en-ru-uk.tzf.gz": { size: 33400935, sha256: "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53" },
+      "silero_vad.onnx.gz": { size: 1936861, sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13" },
+      "tinylid.bin.gz": { size: 3877996, sha256: "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876" },
+    },
+  },
   // 3D-Speaker's CAM++ (Apache-2.0) trained on VoxCeleb, as sherpa-onnx exports it: fbank in, a 512-number voice out (2026-12-01).
   [VOICE_MODEL]: {
     repo: "csukuangfj/speaker-embedding-models",
@@ -152,8 +171,8 @@ export function hfCacheDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.HF_HOME || join(homedir(), ".cache", "huggingface"), "hub");
 }
 
-/** Snapshot directories of `repo` in the Hugging Face cache, the one refs/main points at first. */
-function hfSnapshots(repo: string): string[] {
+/** Where the Hugging Face cache's snapshots of a model's repo hold its files, the snapshot refs/main points at first. */
+function hfSnapshots({ repo, folder = "" }: ModelSpec): string[] {
   const base = join(hfCacheDir(), `models--${repo.replaceAll("/", "--")}`);
   let revisions: string[];
   try {
@@ -168,7 +187,7 @@ function hfSnapshots(repo: string): string[] {
     // no refs/main: any snapshot will do
   }
   revisions.sort((a, b) => Number(b === main) - Number(a === main));
-  return revisions.map((revision) => join(base, "snapshots", revision));
+  return revisions.map((revision) => join(base, "snapshots", revision, folder));
 }
 
 /** The size of the file at `path`, or null when there is none. */
@@ -195,7 +214,7 @@ export function locateModel(id: string, modelsDir: string, quantization = "int8"
   const files = quantizedFiles(model, quantization, id);
   const own = join(modelsDir, id);
   if (files.every((name) => fileSize(join(own, name)) === digestOf(model, name).size)) return own;
-  return hfSnapshots(model.repo).find((dir) => files.every((name) => isFile(join(dir, name)))) ?? null;
+  return hfSnapshots(model).find((dir) => files.every((name) => isFile(join(dir, name)))) ?? null;
 }
 
 /** The models among `ids` that `locateModel` finds no complete copy of, in the order given. */
@@ -268,7 +287,7 @@ interface Plan {
  * is linked, else it is fetched. Throws when `model` pins no digest for one of `names`.
  */
 function planFiles(model: ModelSpec, names: readonly string[], dir: string): Plan {
-  const snapshots = hfSnapshots(model.repo);
+  const snapshots = hfSnapshots(model);
   const link: Plan["link"] = [];
   const fetch: PinnedFile[] = [];
   for (const name of names) {
@@ -342,7 +361,7 @@ export async function downloadModelsFiles(
   // sort is stable, so jobs with as many bytes to fetch stay in the order given
   for (const { model, dir, fetch } of [...plans].sort((a, b) => a.bytes - b.bytes)) {
     for (const file of fetch) {
-      const url = `${baseUrl}/${model.repo}/resolve/${model.revision}/${file.name}`;
+      const url = `${baseUrl}/${model.repo}/resolve/${model.revision}/${model.folder ? `${model.folder}/` : ""}${file.name}`;
       await fetchFile(file, url, join(dir, file.name), signal, (receivedBytes) => {
         const overallReceived = fetched + receivedBytes;
         onProgress?.({ file: file.name, receivedBytes, totalBytes: file.size, overallReceived, overallTotal });

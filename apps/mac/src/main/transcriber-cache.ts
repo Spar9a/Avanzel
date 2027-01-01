@@ -58,7 +58,8 @@ export class TranscriberCache {
 /** `model` without its `release`: what the cache gives out uses the model, and only the cache lets it go. */
 function shared(model: Transcriber): Transcriber {
   const view: Transcriber = { engine: model.engine, transcribe: (audio, sampleRate) => model.transcribe(audio, sampleRate) };
-  const { transcribeSegments } = model;
+  const { transcribeSegments, live } = model;
   if (transcribeSegments) view.transcribeSegments = (samples, sampleRate) => transcribeSegments.call(model, samples, sampleRate);
+  if (live) view.live = (show) => live.call(model, show);
   return view;
 }

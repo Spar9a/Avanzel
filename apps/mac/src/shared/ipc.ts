@@ -858,9 +858,10 @@ export interface SettingsSnapshot {
   /**
    * What turns speech into words, from the library's [voice] settings (the defaults while there is none, or its settings can't
    * be read): the engine's backend name, "onnx-asr" or "command", and the model it names. The speech row says which languages
-   * it hears from these. A backend the engine doesn't know reads "onnx-asr": its Notice says the settings can't be used.
+   * it hears from these. A backend the engine doesn't know reads "onnx-asr": its Notice says the settings can't be used. `callModel`
+   * is the model that hears calls: `model` itself, but for TinyASR, whose calls a Parakeet model on this Mac hears (`voiceForCalls`).
    */
-  voice: { backend: "onnx-asr" | "command"; model: string };
+  voice: { backend: "onnx-asr" | "command"; model: string; callModel: string };
   /** The speech models the engine runs, the default first, for Settings → Voice's choice; the chosen one is `voice.model`. */
   speechModels: SpeechModelInfo[];
   /** A chosen speech model downloading before the library moves to it, or whose download failed; null when there is none. */

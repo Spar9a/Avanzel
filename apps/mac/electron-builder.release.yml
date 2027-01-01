@@ -20,11 +20,12 @@ mac:
   entitlements: build/entitlements.mac.plist
   # Electron's helper apps (renderer, GPU, network) and every other binary electron-builder signs: allow-jit only.
   entitlementsInherit: build/entitlements.mac.inherit.plist
-  # release.mjs signs the two native helpers before packaging, each with its own entitlements (calltap: audio-input;
-  # cursor: none). Left to electron-builder, they would get the Electron helpers' set.
+  # release.mjs signs the native helpers before packaging, each with its own entitlements (calltap: audio-input;
+  # cursor and tinyasr: none). Left to electron-builder, they would get the Electron helpers' set.
   signIgnore:
     - /Contents/Resources/calltap/avanzel-calltap$
     - /Contents/Resources/cursor/avanzel-cursor$
+    - /Contents/Resources/tinyasr/avanzel-tinyasr$
   # release.mjs notarizes the app and the DMG itself.
   notarize: false
 dmg:

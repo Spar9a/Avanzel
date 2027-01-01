@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { LiveWords, quietestPoint } from "../src/main/live-words.ts";
+import type { Transcriber } from "@avanzel/engine";
+import { LiveWords, quietestPoint, StreamedWords } from "../src/main/live-words.ts";
 
 const RATE = 16000;
 
@@ -202,5 +203,61 @@ describe("LiveWords", () => {
     live.stop();
     live.allow();
     expect(asked).toEqual([]);
+  });
+});
+
+describe("StreamedWords", () => {
+  /** A StreamedWords on a model that loads when `load` is called, what the model was given, and what was shown. */
+  function streamed() {
+    const given: number[] = [];
+    const shown: string[] = [];
+    let say: (words: string) => void = () => {};
+    const stop = vi.fn();
+    const model: Transcriber = {
+      engine: "fake:asr",
+      transcribe: async () => ({ text: "", engine: "fake:asr", seconds: 0 }),
+      live: (show) => {
+        say = show;
+        return { add: (samples) => given.push(samples.length), stop };
+      },
+    };
+    let load = (_: Transcriber) => {};
+    const asked = vi.fn(() => new Promise<Transcriber>((resolve) => (load = resolve)));
+    const live = new StreamedWords({ model: asked, show: (words) => shown.push(words) });
+    return { live, given, shown, stop, asked, say: (words: string) => say(words), load: async () => (load(model), await flush()) };
+  }
+
+  it("hears nothing until it is allowed, then all the audio so far, each block once", async () => {
+    const { live, given, asked, load } = streamed();
+    live.add(sound(1));
+    expect(asked).not.toHaveBeenCalled(); // it may be going into a password field
+    live.allow();
+    live.allow();
+    live.add(sound(2));
+    await load();
+    live.add(sound(3));
+    expect(given).toEqual([RATE, RATE * 2, RATE * 3]);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the words when they change, and none after it is stopped", async () => {
+    const { live, shown, stop, say, load } = streamed();
+    live.allow();
+    await load();
+    for (const words of ["hello", " hello ", "hello there"]) say(words);
+    live.stop();
+    say("hello there again");
+    expect(shown).toEqual(["hello", "hello there"]);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing when it is stopped while the model loads", async () => {
+    const { live, given, load } = streamed();
+    live.add(sound(1));
+    live.allow();
+    live.stop();
+    await load();
+    live.add(sound(1));
+    expect(given).toEqual([]);
   });
 });

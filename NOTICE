@@ -14,6 +14,11 @@ onnx-asr 0.12.0 (https://github.com/istupakov/onnx-asr)
   code to TypeScript. The licence text is in packages/engine/assets/NOTICE.md,
   which the Mac app ships beside the ONNX files.
 
+TinyASR (https://github.com/dkaraush/tinyasr), at commit 82df8aaa
+  Apache License 2.0. Its Rust source is in
+  apps/mac/native/tinyasr/vendor/tinyasr, unchanged, with its licence. The
+  Mac app ships avanzel-tinyasr, which is built from it.
+
 Nunito (https://github.com/googlefonts/nunito)
   Copyright 2014 The Nunito Project Authors. SIL Open Font License 1.1.
 Newsreader (https://github.com/productiontype/Newsreader)

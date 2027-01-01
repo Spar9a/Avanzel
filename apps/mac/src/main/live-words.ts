@@ -1,6 +1,15 @@
 // A recording's words while they are said, for the capsule to show. They are a preview and go nowhere else: the words that are pasted or
 // filed come from the one recognition of the whole recording, when it ends, and may differ a little from these.
 
+import type { LiveHearing, Transcriber } from "@avanzel/engine";
+
+/** A recording's words as they come: its sound goes in by `add`, and nothing is heard until `allow`, nor shown after `stop`. */
+export interface WordsAsSaid {
+  add(samples: Float32Array): void;
+  allow(): void;
+  stop(): void;
+}
+
 const SAMPLE_RATE = 16000;
 /** 20 ms: long enough to span one wave of a voice, short enough to fit in the gap between two words. */
 const FRAME = 320;
@@ -47,7 +56,7 @@ export interface LiveWordsOptions {
  * next block starts the next, so a slow Mac shows the words less often and is not kept busy. Nothing is recognised until `allow`, as a
  * dictation may be going into a password field. A recognition that fails ends it quietly: the recording's own words are not affected.
  */
-export class LiveWords {
+export class LiveWords implements WordsAsSaid {
   private audio: Float32Array = new Float32Array(0);
   /** The words of the audio that has been let go of. */
   private settled = "";
@@ -100,6 +109,48 @@ export class LiveWords {
     }
     const words = sentence(this.settled, (await this.options.recognise(this.audio)).trim());
     if (this.stopped || !words || words === this.shown) return;
+    this.shown = words;
+    this.options.show(words);
+  }
+}
+
+/** The words of a recording from a model that hears as it goes (`Transcriber.live`): it is given each block once, and keeps its own place. */
+export class StreamedWords implements WordsAsSaid {
+  private waiting: Float32Array[] = [];
+  private hearing: LiveHearing | null = null;
+  private allowed = false;
+  private stopped = false;
+  private shown = "";
+
+  constructor(private readonly options: { model(): Promise<Transcriber>; show(words: string): void }) {}
+
+  add(samples: Float32Array): void {
+    if (this.stopped) return;
+    if (this.hearing) this.hearing.add(samples);
+    else this.waiting.push(samples);
+  }
+
+  allow(): void {
+    if (this.allowed || this.stopped) return;
+    this.allowed = true;
+    this.options.model().then(
+      (model) => {
+        if (this.stopped || !model.live) return;
+        this.hearing = model.live((words) => this.show(words.trim()));
+        for (const samples of this.waiting.splice(0)) this.hearing.add(samples);
+      },
+      (error: unknown) => console.error("live words", error),
+    );
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.waiting = [];
+    this.hearing?.stop();
+  }
+
+  private show(words: string): void {
+    if (this.stopped || words === this.shown) return;
     this.shown = words;
     this.options.show(words);
   }

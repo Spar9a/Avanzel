@@ -19,6 +19,9 @@ extraResources:
   - from: native/cursor/build
     to: cursor
     filter: ["avanzel-cursor"]
+  - from: native/tinyasr/build
+    to: tinyasr
+    filter: ["avanzel-tinyasr"]
   # Avanzel's own licence and NOTICE, in Contents/Resources. scripts/release.mjs refuses to build without them.
   - from: ../../LICENSE
     to: LICENSE

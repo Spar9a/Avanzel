@@ -29,7 +29,7 @@ by Apple and checked, and with `--publish` it puts them on GitHub.
 2. Build and check it, from `apps/mac`: `node scripts/release.mjs` (or `npm run release -w @avanzel/mac`). It
    refuses to start while the git tree has changes, so the release is exactly one commit. Then it:
    - builds the native helpers, the icon and the app's code;
-   - signs the helpers, `avanzel-calltap` and `avanzel-cursor`, with the hardened runtime and a secure timestamp;
+   - signs the helpers, `avanzel-calltap`, `avanzel-cursor` and `avanzel-tinyasr`, with the hardened runtime and a secure timestamp;
    - packages the app and signs it, everything inside included, with the hardened runtime;
    - sends the app to Apple to notarize and staples Apple's ticket to it;
    - makes the DMG and the ZIP from that stapled app, and `latest-mac.yml` from the ZIP;
@@ -102,7 +102,7 @@ browser in front which page it shows. `build/entitlements.mac.inherit.plist`, fo
 other binaries inside: `allow-jit` only. `allow-unsigned-executable-memory` isn't needed since Electron 12, and
 `disable-library-validation` isn't needed when everything carries the same Team ID, as it does here: the
 onnxruntime binaries in `app.asar.unpacked` are signed with the rest. `build/entitlements.calltap.plist` gives
-`avanzel-calltap` `audio-input`, since it records the sound of calls; `avanzel-cursor` needs none. The script signs
+`avanzel-calltap` `audio-input`, since it records the sound of calls; `avanzel-cursor` and `avanzel-tinyasr` need none. The script signs
 the two helpers itself, before packaging, because electron-builder would give them the helper apps' set.
 
 **Electron's fuses** are switches in its binary, set before signing. Releases and review builds both ignore

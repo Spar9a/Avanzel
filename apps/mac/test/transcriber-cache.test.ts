@@ -76,6 +76,14 @@ describe("TranscriberCache", () => {
     expect(made).toHaveLength(2);
   });
 
+  it("gives words as they are said from a model that has them, corrected, and none from one that doesn't", async () => {
+    const hears: Transcriber = { ...model(), live: (show) => (show("ask alema"), { add() {}, stop() {} }) };
+    const shown: string[] = [];
+    (await new TranscriberCache(async () => hears).for(voice({ dictionary: ["Ollama = alema"] }))).live!((words) => shown.push(words));
+    expect(shown).toEqual(["ask Ollama"]);
+    expect((await cache().cache.for(voice())).live).toBeUndefined();
+  });
+
   it("reuses one corrector for the same dictionary", async () => {
     const { cache: speech } = cache();
     const first = await speech.for(voice({ dictionary: ["Dmitri"] }));

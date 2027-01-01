@@ -81,8 +81,8 @@ function sign(app) {
         "Run `node scripts/signing.mjs setup` once to keep them.\n",
     );
   }
-  // The helpers go first, so the app's seal covers the signed files. Each is absent when swiftc was missing at build.
-  for (const helper of ["calltap/avanzel-calltap", "cursor/avanzel-cursor"]) {
+  // The helpers go first, so the app's seal covers the signed files. Each is absent when what builds it (swiftc, cargo) was missing.
+  for (const helper of ["calltap/avanzel-calltap", "cursor/avanzel-cursor", "tinyasr/avanzel-tinyasr"]) {
     const path = join(app, "Contents/Resources", helper);
     if (existsSync(path)) run("codesign", ["--force", "--sign", identity ?? "-", path]);
   }

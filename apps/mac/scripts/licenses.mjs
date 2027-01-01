@@ -145,6 +145,8 @@ export async function afterExtract(context) {
   for (const font of FONTS) put(path.join(fonts, `${font}-OFL.txt`), `${font}-OFL.txt`, `the ${font} font, bundled with the app's windows`);
   put(path.join(repo, "packages", "engine", "assets", "NOTICE.md"), "onnx-asr-NOTICE.md", "onnx-asr, whose ONNX files the app uses to prepare speech");
 
+  put(path.join(mac, "native", "tinyasr", "vendor", "tinyasr", "LICENSE"), "tinyasr-LICENSE.txt", "TinyASR, which avanzel-tinyasr is built from");
+
   const width = Math.max(...listed.map((entry) => entry.name.length));
   const index = [
     "Avanzel is licensed under the Apache License, Version 2.0: its text is in ../LICENSE, and ../NOTICE credits",
