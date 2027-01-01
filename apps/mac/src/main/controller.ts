@@ -25,6 +25,7 @@ import {
   LIBRARIAN_MODEL,
   Librarian,
   NoAgentError,
+  OwnerStop,
   SHELVES,
   Vault,
   WAITING,
@@ -200,6 +201,8 @@ import { MicWatch, type MicHolder } from "./mic-watch.ts";
 import { RunStateStore } from "./run-state.ts";
 import { runningAppNames } from "./running-apps.ts";
 import {
+  eveningStopped,
+  REVIEW_STOPPED,
   DEFAULT_ESTIMATE_SECONDS,
   dueTasks,
   durationsOf,
@@ -744,7 +747,8 @@ export class Controller {
    * `checkUndo` has found its commit in the library's history. `job` is the filing's own, which only a filing of this app run has.
    */
   private lastFiled: { commit: string; library: string; job?: FilingJob } | null = null;
-  private running = new Set<string>();
+  /** The reviews that wait or run, by task id, each with what stops it (`stopReviews`): one stopped stays here until its run has ended. */
+  private running = new Map<string, AbortController>();
   /** How far each running review is ("2 of 5", by task id) once it has begun a capture (`countReview`): the menu shows it in place of "Running…". */
   private reviewing = new Map<string, string>();
   /** The open library's last evening review's commits, oldest first: the menu's Undo the last evening review (`undoEveningReview`). Kept per library in `undoRecords`, as `lastFiled` is. */
@@ -5745,6 +5749,9 @@ export class Controller {
     // Learn this library's cards: Stop on the one that runs, Review on the one that is ready (Settings → General shows the review), and
     // Later on the one that offers it.
     if (action === "study-stop") return this.stopStudy();
+    // Stop on a review that runs, and on a restart to update that waits for the reviews: the panel stays up, and says so.
+    if (action.startsWith("review-stop:")) return this.stopReviews(action.slice("review-stop:".length));
+    if (action === "reviews-stop") return this.stopReviews(null);
     if (action === "study-review") return this.showSettings("general");
     if (action === "study-learn") return this.askStudyPreview();
     if (action === "study-offer-later") return this.dismissStudyOffer();
@@ -6500,6 +6507,7 @@ export class Controller {
           next: at ? at.toISOString() : null,
           lastRun: typeof ran === "string" ? ran : null,
           running: this.running.has(t.id),
+          stopping: this.stoppingReview(t.id),
           progress: this.reviewing.get(t.id) ?? null,
           outcome: this.reviewOutcomes.get(t.id) ?? null,
         };
@@ -6751,6 +6759,7 @@ export class Controller {
       lastRun: ran[task.id] ?? null,
       nextRun: task.enabled ? nextRun(task.schedule, now).toISOString() : null,
       running: this.running.has(task.id),
+      stopping: this.stoppingReview(task.id),
     };
   }
 
@@ -7528,14 +7537,46 @@ export class Controller {
     const task = this.safeTasks(vault).find((t) => t.id === id);
     if (!task) return this.snapshot();
     this.writeRunState(vault, markRan(this.readRunState(vault), id, new Date()));
-    this.running.add(id);
+    const abort = new AbortController();
+    this.running.set(id, abort);
     this.broadcast();
-    void this.enqueue(() => this.executeTask(task)).finally(() => {
+    void this.enqueue(async () => {
+      if (!abort.signal.aborted) await this.executeTask(task, abort);
+    }).finally(() => {
+      if (this.running.get(id) !== abort) return; // stopped before its turn, which ended it then; the one there now is a later run
       this.running.delete(id);
       this.reviewing.delete(id);
       this.readLog();
       this.broadcast();
     });
+    return this.snapshot();
+  }
+
+  /** Whether the review `id` was stopped and its run hasn't ended yet. */
+  private stoppingReview(id: string): boolean {
+    return this.running.get(id)?.signal.aborted === true;
+  }
+
+  /**
+   * Stop, on the review `id`, or on every one (null), as a restart to update that waits for them offers: its agent's run is stopped, what
+   * it has filed stays, and the note it was on goes back to the inbox with the rest (`OwnerStop`). `executeTask` says how it ended. One
+   * that still waits its turn in the queue never begins, and ends now: whatever is ahead of it can take long.
+   */
+  stopReviews(id: string | null): void {
+    if (this.quitting) return; // every run is being stopped already
+    for (const [each, abort] of [...this.running]) {
+      if ((id !== null && each !== id) || abort.signal.aborted) continue;
+      abort.abort(new OwnerStop());
+      if (this.runs.has(abort)) continue;
+      this.running.delete(each);
+      this.reviewOutcomes.set(each, { at: new Date().toISOString(), title: REVIEW_STOPPED, body: "It hadn't begun." });
+    }
+    this.broadcast();
+  }
+
+  /** Settings' Stop, on a review or on a restart to update that waits for them (`stopReviews`). */
+  async stopReviewsFromSettings(id: string | null): Promise<SettingsSnapshot> {
+    this.stopReviews(id);
     return this.snapshot();
   }
 
@@ -7580,7 +7621,7 @@ export class Controller {
     };
   }
 
-  private async executeTask(task: ShadowTask): Promise<void> {
+  private async executeTask(task: ShadowTask, abort: AbortController): Promise<void> {
     const agent = this.agentName(task.agent);
     // Each ending is told in a notification and kept for the panel's Library, which shows it under the review: a notification
     // macOS doesn't show, or one missed, leaves the review's end in sight there.
@@ -7588,6 +7629,9 @@ export class Controller {
       this.reviewOutcomes.set(task.id, { at: new Date().toISOString(), title, body });
       return this.notify(title, body, onClick);
     };
+    // One the person stopped ends where they are looking, so Library says how, and no notification does.
+    const stopped = () => abort.signal.reason instanceof OwnerStop;
+    const keepStopped = (body: string) => void this.reviewOutcomes.set(task.id, { at: new Date().toISOString(), title: REVIEW_STOPPED, body });
     try {
       // The weekly review appends to the log and commits as it runs: the filing before it is not the last any more, and a revert of it
       // would meet the review's later commit and be refused. The evening review writes to the library only if it files something, so it
@@ -7614,15 +7658,16 @@ export class Controller {
               leave: this.countReview(task.id, left),
               pendingShelves: this.pendingShelvesOf(library.root),
             });
-          });
+          }, abort);
           ranToItsEnd = true;
           filedNothing = !result.outcomes.length;
-          this.fallAsleep(); // it ran to its end, whatever it found to file
+          if (stopped()) keepStopped(eveningStopped(result.outcomes, library.pending().length));
+          else this.fallAsleep(); // it ran to its end, whatever it found to file
           // The review asks about the voices heard on calls that no one has named yet: Library holds the question.
           const voices = voiceAskLine(this.voices.asks());
           const withVoices = (body: string) => (voices ? `${body}\n${voices}` : body);
           if (filedNothing) {
-            notify(task.name, withVoices(nothingFiled(left.size)));
+            if (!stopped()) notify(task.name, withVoices(nothingFiled(left.size)));
             return;
           }
           for (const outcome of result.outcomes) this.keepSuggestion(library.root, outcome); // as a filing's (`runFiling`), oldest first
@@ -7631,6 +7676,7 @@ export class Controller {
           this.noteFiled((capture) => filedIds.has(path.basename(capture, path.extname(capture)))); // as a filing does (`runFiling`)
           this.undoRecords.patch(library.root, { evening: result.commits });
           if (this.vault?.root === library.root) this.lastEveningCommits = result.commits; // by folder: a library opened again is the same one
+          if (stopped()) return;
           const failed = result.outcomes.filter((o) => !o.ok);
           const filed = result.outcomes.length - failed.length;
           const digest = result.digestPath;
@@ -7647,7 +7693,8 @@ export class Controller {
           if (!ranToItsEnd) this.clearLastEvening(library.root);
         }
       } else if (task.kind === "review") {
-        const outcome = await this.withRun(async (signal) => (await this.librarian(task.agent)).review({ signal }));
+        const outcome = await this.withRun(async (signal) => (await this.librarian(task.agent)).review({ signal }), abort);
+        if (stopped() && !outcome.result.ok) return keepStopped(outcome.changes.empty ? "Nothing in your library changed." : "What it had changed stays in your library.");
         const report = outcome.report;
         notify(
           outcome.result.ok ? `${task.name} is ready` : `${task.name} didn't finish`,

@@ -21,7 +21,7 @@ import { nameTakenLine, SAME_PERSON, sameNameCheck, sameNameQuestion, SOMEONE_EL
 import { AGENT_SHELF_ASK, agentShelfTitle, EDIT_FIRST, MAKE_SHELF, SAY_NO } from "../capsule/copy.ts";
 import { anyShelfOf } from "../common/shelf.ts";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
-import { LEARN_LIBRARY, STUDY_FAILED_SAFE, STUDY_OFFER_BODY, STUDY_OFFER_LATER, STUDY_OFFER_TITLE, STUDY_READY_TITLE, STUDY_STOP, studyRunningLine, UPDATE_NOT_NOW, updateReadyState } from "../settings/copy.ts";
+import { LEARN_LIBRARY, STUDY_FAILED_SAFE, STUDY_OFFER_BODY, STUDY_OFFER_LATER, STUDY_OFFER_TITLE, STUDY_READY_TITLE, STUDY_STOP, studyRunningLine, REVIEW_STOP, REVIEW_STOP_FOR_UPDATE, reviewsStopping, UPDATE_NOT_NOW, updateReadyState } from "../settings/copy.ts";
 import { CHAT_CLEARED, CHAT_EMPTY, CHAT_FIELD, CHAT_FIRST, CHAT_FOLLOW_UP, CONFIRM_DECISION, CONTINUE_IN_CHAT, decisionLine, decisionQuestion, LINK_PAGES, linkQuestion, linkReasonsLine, NEW_CHAT, NOT_THESE, inboxLine, notesLabel, pageDay, REJECT_DECISION, reviewOutcome, reviewState, REVIEW_STUDY, shelfMakesLine, shelfQuestion, SORTS, sortLabel, sortPages, STUDY_OPEN_SETTINGS, FORGET_VOICE, SAVE_VOICE_NAME, VOICE_NAME_FIELD, type PageFilter, type PageSort } from "./copy.ts";
 import { shelfBusy, type ShelfPress } from "./shelf-busy.ts";
 import "./styles.css";
@@ -440,9 +440,11 @@ function ReviewLine({ review }: { review: PanelReview }) {
           <Text variant="headline">{review.name}</Text>
           <Text variant="footnote" tone="secondary" numeric>{reviewState(review)}</Text>
         </Stack>
-        <Button size="small" variant="secondary" icon="play" busy={review.running} onClick={() => act(`task:${review.id}`)}>
-          Run now
-        </Button>
+        {review.running ? (
+          <Button size="small" variant="secondary" icon="stop" busy={review.stopping} onClick={() => act(`review-stop:${review.id}`)}>{REVIEW_STOP}</Button>
+        ) : (
+          <Button size="small" variant="secondary" icon="play" onClick={() => act(`task:${review.id}`)}>Run now</Button>
+        )}
       </Row>
       {review.running && <Progress label={`${review.name} is running`} />}
       {outcome && <Text variant="footnote" tone="secondary">{outcome}</Text>}
@@ -1514,10 +1516,11 @@ function Library({
 
 /**
  * The foot's line while Avanzel's update is ready, over Quit Avanzel: what is ready, and Restart to update. Pressed while something is in
- * progress, the line says the restart comes once that ends, and Not now calls it off. Nothing while no update is ready: Settings → General
- * tells the rest, and on the Settings tab the foot leaves the update to it (`App`), so the offer is never made twice.
+ * progress, the line says the restart comes once that ends, and Not now calls it off; what it waits for being a review, which can take
+ * long, Stop the review ends it, and the restart follows. Nothing while no update is ready: Settings → General tells the rest, and on the
+ * Settings tab the foot leaves the update to it (`App`), so the offer is never made twice.
  */
-function UpdateReady({ update }: { update: PanelSnapshot["update"] }) {
+function UpdateReady({ update, reviews }: { update: PanelSnapshot["update"]; reviews: readonly PanelReview[] }) {
   const status = update.status;
   if (status.kind !== "ready") return null;
   return (
@@ -1526,7 +1529,12 @@ function UpdateReady({ update }: { update: PanelSnapshot["update"] }) {
         <Text variant="footnote" tone="secondary">{updateReadyState(status)}</Text>
       </div>
       {status.waitingFor !== null ? (
-        <Button size="small" variant="quiet" onClick={() => act("cancel-restart-to-update")}>{UPDATE_NOT_NOW}</Button>
+        <Row gap={8}>
+          <Button size="small" variant="quiet" onClick={() => act("cancel-restart-to-update")}>{UPDATE_NOT_NOW}</Button>
+          {status.waitingFor === "review" && (
+            <Button size="small" variant="secondary" icon="stop" busy={reviewsStopping(reviews)} onClick={() => act("reviews-stop")}>{REVIEW_STOP_FOR_UPDATE}</Button>
+          )}
+        </Row>
       ) : (
         <Button size="small" variant="secondary" busy={status.restarting} onClick={() => act("restart-to-update")}>
           Restart to update
@@ -1676,7 +1684,7 @@ function App() {
       )}
       <footer className="panel-foot">
         <Stack gap={6}>
-          {tab !== "settings" && <UpdateReady update={snap.update} />}
+          {tab !== "settings" && <UpdateReady update={snap.update} reviews={snap.reviews} />}
           <Row gap={8} justify="between">
             <Button size="small" variant="quiet" icon="folder" onClick={() => act("open-library")}>Open library</Button>
             <Button size="small" variant="quiet" onClick={() => act("quit")}>Quit Avanzel</Button>

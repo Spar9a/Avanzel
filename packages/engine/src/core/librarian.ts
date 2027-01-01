@@ -271,10 +271,26 @@ export interface CallCapture {
   speaker?: string;
 }
 
+/**
+ * The reason to abort a review with when the owner stops it: what the run in flight left behind is taken back then, and a note it was
+ * filing waits in the inbox as if it hadn't been tried. Aborted for any other reason (Avanzel quits), a run's leftovers stay as a commit
+ * of their own, handed out for Undo.
+ */
+export class OwnerStop extends Error {
+  constructor() {
+    super("The owner stopped the review.");
+    this.name = "OwnerStop";
+  }
+}
+
+/** Whether `signal` was aborted by the owner's Stop. */
+const ownerStopped = (signal: AbortSignal | undefined): boolean => signal?.aborted === true && signal.reason instanceof OwnerStop;
+
 export interface FileOptions {
   progress?: (message: string) => void;
   /** The owner's standing instructions for this run (a shadow task's body). */
   instructions?: string | null;
+  /** Stops the run: nothing more is filed after the capture in hand. Aborted with an `OwnerStop`, what that one left is taken back. */
   signal?: AbortSignal;
   /**
    * Captures to leave in the inbox, unreported (say, ones the owner is editing); asked as each next capture is picked. A `false` answer
@@ -500,37 +516,45 @@ export class Librarian {
    * and captures or screenshots that were waiting stay where they are.
    */
   async undo(commits: readonly string[]): Promise<number> {
+    return this.vault.withLock(() => this.#undo(commits));
+  }
+
+  /** Whether nothing is left in the library of a run the owner stopped: it changed nothing, or its commit is taken back here. */
+  async #takeBackStopped({ commit, changes }: Pick<FileOutcome, "commit" | "changes">): Promise<boolean> {
+    return commit === null ? changes.empty : (await this.#undo([commit])) === 1;
+  }
+
+  /** `undo`, for a caller that holds the library's lock. */
+  async #undo(commits: readonly string[]): Promise<number> {
     const root = this.vault.root;
-    return this.vault.withLock(async () => {
-      let undone = 0;
-      const shelves = this.settings.shelves;
-      let files = snapshot(root);
-      for (const sha of [...commits].reverse()) {
-        const subject = (await gitops.subject(root, sha)) ?? sha;
-        const message = `avanzel: undo ${subject.replace(/^avanzel: /, "")}`;
-        if ((await gitops.revertKeeping(root, sha, message, (rel) => this.#keptOnUndo(rel))) === null) continue;
-        undone += 1;
-        // A subfolder a filing made in a shelf goes with its last page; git leaves one that holds Finder's files.
-        const now = snapshot(root);
-        removeEmptySubfolders(root, diff(files, now).deleted, shelves);
-        files = now;
-      }
-      // An undone shelf operation changed the saved shelves; a config that can't be read is reported where settings are read.
-      try {
-        const saved = loadSettings(root);
-        this.#settings = {
-          ...this.#settings,
-          shelves: saved.shelves,
-          declinedShelves: saved.declinedShelves,
-          houseStyle: saved.houseStyle,
-          excludedFolders: saved.excludedFolders,
-        };
-      } catch {
-        /* keep what this librarian had */
-      }
-      this.vault.ensureFolders();
-      return undone;
-    });
+    let undone = 0;
+    const shelves = this.settings.shelves;
+    let files = snapshot(root);
+    for (const sha of [...commits].reverse()) {
+      const subject = (await gitops.subject(root, sha)) ?? sha;
+      const message = `avanzel: undo ${subject.replace(/^avanzel: /, "")}`;
+      if ((await gitops.revertKeeping(root, sha, message, (rel) => this.#keptOnUndo(rel))) === null) continue;
+      undone += 1;
+      // A subfolder a filing made in a shelf goes with its last page; git leaves one that holds Finder's files.
+      const now = snapshot(root);
+      removeEmptySubfolders(root, diff(files, now).deleted, shelves);
+      files = now;
+    }
+    // An undone shelf operation changed the saved shelves; a config that can't be read is reported where settings are read.
+    try {
+      const saved = loadSettings(root);
+      this.#settings = {
+        ...this.#settings,
+        shelves: saved.shelves,
+        declinedShelves: saved.declinedShelves,
+        houseStyle: saved.houseStyle,
+        excludedFolders: saved.excludedFolders,
+      };
+    } catch {
+      /* keep what this librarian had */
+    }
+    this.vault.ensureFolders();
+    return undone;
   }
 
   // --- shelves ------------------------------------------------------------------------------
@@ -978,6 +1002,8 @@ export class Librarian {
       progress(`Filing ${basename(path)} with ${filer.name}…`);
       try {
         const filed = await this.#fileOne(path, filer, instructions, signal, steps, pending);
+        // The owner's Stop cut this one short: with nothing of it left, it waits in the inbox as the ones after it do, and isn't reported.
+        if (!filed.ok && ownerStopped(signal) && (await this.#takeBackStopped(filed))) break;
         const { suggestion } = filed;
         if (suggestion && !pending.some((other) => other.folder === suggestion.folder)) {
           pending.push({ folder: suggestion.folder, name: suggestion.name, definition: suggestion.definition });
@@ -1425,6 +1451,9 @@ export class Librarian {
         commit = await this.#commit(`avanzel: review ${stem(report)}`);
       } else {
         commit = await this.#commit(`avanzel: leftovers of failed review ${stem(report)}`); // not the owner's
+        if (ownerStopped(signal) && (await this.#takeBackStopped({ commit, changes }))) {
+          return { result, changes: new Changes([], [], []), report: null, guarded, commit: null };
+        }
       }
       return { result, changes, report: isRegularFile(report) ? report : null, guarded, commit };
     });

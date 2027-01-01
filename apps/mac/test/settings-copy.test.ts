@@ -91,6 +91,7 @@ import {
   scheduleText,
   SETTING_KEPT,
   SHOW_MORE_DICTATIONS,
+  reviewsStopping,
   speechModelName,
   speechChoiceNote,
   speechModelOption,
@@ -529,7 +530,7 @@ describe("settings copy", () => {
 describe("a scheduled review's copy", () => {
   // A Friday, at noon.
   const now = new Date(2026, 9, 23, 12, 0);
-  const ranAt = (date: Date) => ({ running: false, lastRun: date.toISOString() });
+  const ranAt = (date: Date) => ({ running: false, stopping: false, lastRun: date.toISOString() });
 
   it("whenLine says when a review runs, and leaves a schedule it can't read as it is", () => {
     expect(whenLine("daily 21:00")).toBe("Every day at 21:00");
@@ -538,10 +539,20 @@ describe("a scheduled review's copy", () => {
     expect(whenLine("monthly 1 09:00")).toBe("monthly 1 09:00");
   });
 
+  it("reviewsStopping waits for every review that runs to have been stopped", () => {
+    const idle = { running: false, stopping: false };
+    const runs = { running: true, stopping: false };
+    const stops = { running: true, stopping: true };
+    expect(reviewsStopping([idle])).toBe(false);
+    expect(reviewsStopping([runs, stops])).toBe(false); // one still runs, so Stop the review can still be pressed
+    expect(reviewsStopping([idle, stops])).toBe(true);
+  });
+
   it("lastRunLine says whether a review runs now, and when it last ran, nearest first", () => {
-    expect(lastRunLine({ running: true, lastRun: null }, now)).toBe("Running now…");
-    expect(lastRunLine({ running: true, lastRun: new Date(2026, 9, 22, 21, 0).toISOString() }, now)).toBe("Running now…");
-    expect(lastRunLine({ running: false, lastRun: null }, now)).toBe("Not run yet.");
+    expect(lastRunLine({ running: true, stopping: false, lastRun: null }, now)).toBe("Running now…");
+    expect(lastRunLine({ running: true, stopping: true, lastRun: null }, now)).toBe("Stopping…");
+    expect(lastRunLine({ running: true, stopping: false, lastRun: new Date(2026, 9, 22, 21, 0).toISOString() }, now)).toBe("Running now…");
+    expect(lastRunLine({ running: false, stopping: false, lastRun: null }, now)).toBe("Not run yet.");
     expect(lastRunLine(ranAt(new Date(2026, 9, 23, 9, 5)), now)).toBe("Last run today at 09:05.");
     expect(lastRunLine(ranAt(new Date(2026, 9, 22, 21, 0)), now)).toBe("Last run yesterday at 21:00.");
     expect(lastRunLine(ranAt(new Date(2026, 9, 18, 18, 0)), now)).toBe("Last run on Sunday at 18:00.");

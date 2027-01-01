@@ -93,6 +93,7 @@ const bridge: AvanzelBridge = {
     downloadModel: () => ipcRenderer.invoke("settings:download-model"),
     saveTask: (task) => ipcRenderer.invoke("settings:save-task", task),
     runTask: (id) => ipcRenderer.invoke("settings:run-task", id),
+    stopReviews: (id) => ipcRenderer.invoke("settings:stop-reviews", id),
     checkAgents: () => ipcRenderer.invoke("settings:check-agents"),
     checkAgent: (name) => ipcRenderer.invoke("settings:check-agent", name),
     openLibrary: () => ipcRenderer.send("settings:open-library"),

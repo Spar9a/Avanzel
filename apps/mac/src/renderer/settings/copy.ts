@@ -484,8 +484,22 @@ function pastWhen(then: Date, now: Date): string {
   return `on ${then.getDate()} ${MONTHS[then.getMonth()]}${year} ${at}`;
 }
 
-/** "Running now…", "Not run yet.", or "Last run today at 21:00." and the rest of `pastWhen`'s ways of saying when. */
-export function lastRunLine(task: Pick<TaskInfo, "running" | "lastRun">, now: Date): string {
+/** Stop, on a review that runs, and on a restart to update that waits for one. */
+export const REVIEW_STOP = "Stop";
+export const REVIEW_STOP_FOR_UPDATE = "Stop the review";
+/** What a review says between its Stop and the end of its run. */
+export const REVIEW_STOPPING = "Stopping…";
+/** The title of the Notice for a review that Stop couldn't reach. */
+export const REVIEW_NOT_STOPPED = "The review wasn't stopped.";
+/** Whether every review that runs has been stopped: the Stop on a restart to update that waits for them is busy until they end. */
+export function reviewsStopping(reviews: readonly Pick<TaskInfo, "running" | "stopping">[]): boolean {
+  const running = reviews.filter((review) => review.running);
+  return running.length > 0 && running.every((review) => review.stopping);
+}
+
+/** "Running now…", "Stopping…", "Not run yet.", or "Last run today at 21:00." and the rest of `pastWhen`'s ways of saying when. */
+export function lastRunLine(task: Pick<TaskInfo, "running" | "stopping" | "lastRun">, now: Date): string {
+  if (task.stopping) return REVIEW_STOPPING;
   if (task.running) return "Running now…";
   if (!task.lastRun) return "Not run yet.";
   return `Last run ${pastWhen(new Date(task.lastRun), now)}.`;

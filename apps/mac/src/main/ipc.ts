@@ -129,6 +129,7 @@ export function registerIpc(controller: Controller): void {
   handle("settings:save-task", (_e, task: Pick<TaskInfo, "id" | "name" | "schedule" | "agent" | "enabled" | "instructions">) =>
     controller.saveTaskFromSettings(task));
   handle("settings:run-task", (_e, id: string) => controller.runTaskFromSettings(id));
+  handle("settings:stop-reviews", (_e, id: unknown) => controller.stopReviewsFromSettings(typeof id === "string" ? id : null));
   handle("settings:check-agents", () => controller.checkAgents(true));
   handle("settings:check-agent", (_e, name: string) => controller.checkAgent(name));
   handle("settings:request-permission", (_e, kind: "microphone" | "screen") => controller.requestPermission(kind));

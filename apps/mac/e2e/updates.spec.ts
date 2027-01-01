@@ -149,6 +149,25 @@ test("Restart to update during a recording says it waits for it, and restarts on
   await app.close();
 });
 
+test("Stop the review, on a restart that waits for one, ends the review and the restart follows", async () => {
+  const app = await launchWithUpdates({ AVANZEL_LIBRARY: await makeLibrary(), FAKE_AGENT_DELAY_MS: "60000", FAKE_AGENT_DELAY_TASK: "review" });
+  const settings = await openSettings(app);
+  const row = updatesRow(settings);
+  await row.getByRole("button", { name: "Check now" }).click();
+  await expect.poll(() => checks(app)).toBe(1);
+  await send(app, "update-available", { version: NEXT });
+  await send(app, "update-downloaded", { version: NEXT });
+  await call(app, "runTask", "weekly-review");
+  await row.getByRole("button", { name: "Restart to update" }).click();
+  await expect(row.getByText("Avanzel restarts once the review ends. Nothing is lost.", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Not now" })).toBeVisible();
+  await snap(settings, "updates-waiting-review");
+  expect(await installs(app)).toBe(0);
+  await row.getByRole("button", { name: "Stop the review" }).click();
+  await expect.poll(() => installs(app), { timeout: 20_000 }).toBe(1);
+  await app.close();
+});
+
 test("a check that fails says Avanzel couldn't check and will try again later, and Try again asks again", async () => {
   const app = await launchWithUpdates();
   const settings = await openSettings(app);

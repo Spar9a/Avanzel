@@ -245,6 +245,24 @@ test("Run now runs a review at once, and the review says when it last ran", asyn
   await app.close();
 });
 
+test("Stop ends a review that runs: its note waits in the inbox again, and the review can be run anew", async () => {
+  const library = await makeLibrary();
+  const app = await launch({ AVANZEL_LIBRARY: library, FAKE_AGENT_DELAY_MS: "60000", FAKE_AGENT_DELAY_TASK: "file" });
+  await call(app, "setApp", { fileMode: "evening" });
+  await call(app, "submitQuick", "a thought for tonight");
+  const settings = await openSettings(app, "Reviews");
+  const evening = settings.getByRole("group", { name: "Evening review", exact: true });
+  await call(app, "runTask", "evening-review");
+  await expect(evening.getByText("Running now…", { exact: true })).toBeVisible();
+  await expect(evening.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  await evening.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(evening.getByRole("button", { name: "Run now" })).toBeVisible({ timeout: 15_000 });
+  expect(filesUnder(library, "inbox")).toHaveLength(1);
+  // The person stopped it where they were looking: no notification tells them so.
+  expect(((await call(app, "notificationsForTests")) as { title: string }[]).filter(({ title }) => title.startsWith("Evening review"))).toEqual([]);
+  await app.close();
+});
+
 test("a review's save waits behind a run, and nothing else saves that review over it meanwhile", async () => {
   // Each weekly review run holds the library for 4 s, and a save waits behind it in the queue.
   const library = await makeLibrary();

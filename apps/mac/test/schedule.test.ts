@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_TIMER_MS,
   dueTasks,
+  eveningStopped,
   markChecked,
   markRan,
   normalizeRunState,
@@ -314,5 +315,21 @@ describe("the capsule's cards say where the words wait and when the review files
     expect(savedNote(weekly)).not.toContain(", Sundays");
     expect(savedNote(weekly)).toContain("on Sundays at 18:00");
     expect(undoneNote(weekly)).toContain("on Sundays at 18:00");
+  });
+});
+
+describe("eveningStopped", () => {
+  const filed = { ok: true, commit: "a", changes: { empty: false } };
+  const failed = { ok: false, commit: null, changes: { empty: true } };
+  const leftBehind = { ok: false, commit: "b", changes: { empty: false } };
+
+  it("says what was filed before the Stop, and what waits", () => {
+    expect(eveningStopped([], 1)).toBe("Nothing was filed. 1 note waits in the inbox.");
+    expect(eveningStopped([filed], 0)).toBe("1 thought filed.");
+    expect(eveningStopped([filed, failed, filed], 28)).toBe("2 thoughts filed. 28 notes wait in the inbox.");
+  });
+
+  it("says when the last note's changes couldn't be taken back", () => {
+    expect(eveningStopped([filed, leftBehind], 2)).toBe("1 thought filed. What it had changed for the last note stays in your library. 2 notes wait in the inbox.");
   });
 });

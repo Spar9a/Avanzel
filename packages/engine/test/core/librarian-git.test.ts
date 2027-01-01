@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, symlinkSync } from "n
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as git from "../../src/core/git.ts";
-import { Librarian } from "../../src/core/librarian.ts";
+import { Librarian, OwnerStop } from "../../src/core/librarian.ts";
 import { Vault } from "../../src/core/vault.ts";
 import { NOW, envHome, gitIdentity, write } from "./helpers.ts";
 import { fakeSettings, lstatOrNull, mode, only, read, recordRuns, tmp } from "./librarian-fixtures.ts";
@@ -143,6 +143,60 @@ describe.skipIf(!git.available())("with git", () => {
     expect(review.commits).toEqual([cancelled?.commit, head()]);
     expect(await librarian.undo(review.commits)).toBe(2);
     expect(existsSync(join(versioned.root, "goals", "half.md"))).toBe(false);
+  });
+
+  it("the owner's Stop keeps what an evening review filed, takes back the note it was on, and leaves the rest waiting", async () => {
+    const first = librarian.captureText("a first thought");
+    const second = librarian.captureText("b second thought");
+    const third = librarian.captureText("c third thought");
+    const controller = new AbortController();
+    const half = join(versioned.root, "goals", "half.md");
+    let picked = 0;
+    const reviewing = librarian.eveningReview({
+      signal: controller.signal,
+      leave: () => {
+        picked += 1;
+        if (picked === 2) mode("slow-messy"); // the second note's run leaves something behind, and would take forever
+        return false;
+      },
+    });
+    await vi.waitFor(() => expect(existsSync(half)).toBe(true), { timeout: 10_000 });
+    controller.abort(new OwnerStop());
+    const review = await reviewing;
+    expect(review.outcomes.map(({ captureId, ok }) => [captureId, ok])).toEqual([[first.id, true]]);
+    expect(existsSync(half)).toBe(false);
+    expect([existsSync(first.path), existsSync(second.path), existsSync(third.path)]).toEqual([false, true, true]);
+    expect(read(review.digestPath!)).not.toContain(second.id); // nothing of it happened, so the summary doesn't tell of it
+    expect(review.commits).toHaveLength(2); // the filing and the summary: Undo takes the whole review back
+    expect(await librarian.undo(review.commits)).toBe(2);
+    expect(gitOut("status", "--porcelain")).toBe("");
+  });
+
+  it("the owner's Stop on an evening review's first note files nothing and writes no summary", async () => {
+    mode("slow-messy");
+    const capture = librarian.captureText("Takes forever");
+    const controller = new AbortController();
+    const reviewing = librarian.eveningReview({ signal: controller.signal });
+    const half = join(versioned.root, "goals", "half.md");
+    await vi.waitFor(() => expect(existsSync(half)).toBe(true), { timeout: 10_000 });
+    controller.abort(new OwnerStop());
+    expect(await reviewing).toEqual({ outcomes: [], digestPath: null, commits: [] });
+    expect(existsSync(half)).toBe(false);
+    expect(read(capture.path)).toContain("Takes forever");
+  });
+
+  it("the owner's Stop on a weekly review takes back what it had changed", async () => {
+    mode("slow-messy");
+    const controller = new AbortController();
+    const reviewing = librarian.review({ signal: controller.signal });
+    const half = join(versioned.root, "goals", "half.md");
+    await vi.waitFor(() => expect(existsSync(half)).toBe(true), { timeout: 10_000 });
+    controller.abort(new OwnerStop());
+    const outcome = await reviewing;
+    expect(outcome).toMatchObject({ commit: null, report: null, changes: { empty: true } });
+    expect(outcome.result.ok).toBe(false);
+    expect(existsSync(half)).toBe(false);
+    expect(gitOut("status", "--porcelain")).toBe("");
   });
 
   it("a folder the agent leaves at the archive path fails only that capture", async () => {

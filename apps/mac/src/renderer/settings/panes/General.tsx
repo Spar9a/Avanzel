@@ -4,7 +4,7 @@
 import { Actions, Button, Group, GroupRow, Notice, Progress, Row, Segmented, ShelfDrawer, Stack, Switch, Text, type SegmentedOption } from "@avanzel/ui";
 import { useState, type ReactNode } from "react";
 import type { FileMode, UpdateStatus } from "../../../shared/ipc.ts";
-import { fileModeLine, libraryLine, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
+import { fileModeLine, libraryLine, REVIEW_NOT_STOPPED, REVIEW_STOP_FOR_UPDATE, reviewsStopping, RESTART_NOT_CALLED_OFF, RESTART_NOT_STARTED, UPDATE_CHECK_NOT_STARTED, UPDATE_NOT_NOW, updateLine, versionLabel } from "../copy.ts";
 import { attemptChange, NoLibrary, type PaneProps } from "../parts.tsx";
 import type { ReviewEdits } from "./Reviews.tsx";
 import { Shelves } from "./Shelves.tsx";
@@ -21,10 +21,24 @@ const FILE_MODES: readonly SegmentedOption<FileMode>[] = [
 
 /**
  * The Updates row's control, at its right, as the update is: Check now, the download's progress, Restart to update (busy once the restart
- * has begun), Not now while the restart waits for work in progress, or Try again. Restart to update is a secondary: the pane's primary
- * belongs to its Notices, and an update is never urgent.
+ * has begun), Not now while the restart waits for work in progress, with Stop the review when that is a review (busy while it is
+ * `stopping`), or Try again. Restart to update is a secondary: the pane's primary belongs to its Notices, and an update is never urgent.
  */
-function UpdateControl({ status, onCheck, onRestart, onNotNow }: { status: UpdateStatus; onCheck(): void; onRestart(): void; onNotNow(): void }): ReactNode {
+function UpdateControl({
+  status,
+  stopping,
+  onCheck,
+  onRestart,
+  onNotNow,
+  onStopReview,
+}: {
+  status: UpdateStatus;
+  stopping: boolean;
+  onCheck(): void;
+  onRestart(): void;
+  onNotNow(): void;
+  onStopReview(): void;
+}): ReactNode {
   switch (status.kind) {
     case "off":
       return null;
@@ -43,7 +57,15 @@ function UpdateControl({ status, onCheck, onRestart, onNotNow }: { status: Updat
         </Row>
       );
     case "ready":
-      if (status.waitingFor !== null) return <Button size="small" variant="quiet" onClick={onNotNow}>{UPDATE_NOT_NOW}</Button>;
+      if (status.waitingFor !== null)
+        return (
+          <Row gap={8}>
+            <Button size="small" variant="quiet" onClick={onNotNow}>{UPDATE_NOT_NOW}</Button>
+            {status.waitingFor === "review" && (
+              <Button size="small" variant="secondary" icon="stop" busy={stopping} onClick={onStopReview}>{REVIEW_STOP_FOR_UPDATE}</Button>
+            )}
+          </Row>
+        );
       return (
         <Button size="small" variant="secondary" busy={status.restarting} onClick={onRestart}>
           Restart to update
@@ -80,7 +102,14 @@ function UpdatesGroup(props: PaneProps): ReactNode {
   return (
     <Group label="Updates">
       <GroupRow label={versionLabel(update.version)} description={updateLine(update, snap.app.checkForUpdates, new Date())} live={asked}>
-        <UpdateControl status={update.status} onCheck={check} onRestart={restart} onNotNow={notNow} />
+        <UpdateControl
+          status={update.status}
+          stopping={reviewsStopping(snap.tasks)}
+          onCheck={check}
+          onRestart={restart}
+          onNotNow={notNow}
+          onStopReview={() => void attemptChange(props, () => api.stopReviews(null), REVIEW_NOT_STOPPED)}
+        />
       </GroupRow>
       {!off && (
         <Switch

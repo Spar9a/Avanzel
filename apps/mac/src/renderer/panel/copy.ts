@@ -1,6 +1,7 @@
 // The panel's words that are made from values: a page's date, a review's next run and how its last one ended, and the day's line.
 import { SHELVES } from "@avanzel/ui";
 import type { PanelPage, PanelReview } from "../../shared/ipc.ts";
+import { REVIEW_STOPPING } from "../settings/copy.ts";
 
 const MONTH_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const MONTH_DAY_YEAR = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -40,8 +41,9 @@ export function when(iso: string, now = new Date()): string {
   return `${MONTH_DAY.format(date)} at ${time}`;
 }
 
-/** What a review's line says of its next run: "Running…" or how far it is, "Next today at 21:00", or "Off". */
+/** What a review's line says of its next run: "Running…" or how far it is, "Stopping…", "Next today at 21:00", or "Off". */
 export function reviewState(review: PanelReview, now = new Date()): string {
+  if (review.stopping) return REVIEW_STOPPING;
   if (review.running) return review.progress ?? "Running…";
   if (!review.enabled) return "Off";
   return review.next ? `Next ${when(review.next, now)}` : "On";

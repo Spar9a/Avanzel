@@ -1,3 +1,4 @@
+import { REVIEW_STOPPED } from "../src/main/schedule.ts";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -179,7 +180,7 @@ describe("library pages", () => {
 describe("panel copy", () => {
   const now = new Date(2026, 10, 6, 7, 0);
   const review = (patch: Partial<PanelReview>): PanelReview => ({
-    id: "evening-review", name: "Evening review", kind: "evening-review", enabled: true, next: null, lastRun: null, running: false, progress: null, outcome: null, ...patch,
+    id: "evening-review", name: "Evening review", kind: "evening-review", enabled: true, next: null, lastRun: null, running: false, stopping: false, progress: null, outcome: null, ...patch,
   });
 
   it("words a page's day", () => {
@@ -193,8 +194,12 @@ describe("panel copy", () => {
     expect(when(new Date(2026, 10, 6, 21, 0).toISOString(), now)).toBe("today at 21:00");
     expect(reviewState(review({ next: new Date(2026, 10, 6, 21, 0).toISOString() }), now)).toBe("Next today at 21:00");
     expect(reviewState(review({ running: true, progress: "Filing 2 of 5" }), now)).toBe("Filing 2 of 5");
+    expect(reviewState(review({ running: true, stopping: true, progress: "Filing 2 of 5" }), now)).toBe("Stopping…");
     expect(reviewState(review({ enabled: false }), now)).toBe("Off");
     const at = new Date(2026, 10, 6, 6, 10).toISOString();
+    expect(reviewOutcome(review({ outcome: { at, title: REVIEW_STOPPED, body: "2 thoughts filed. 3 notes wait in the inbox." } }), now)).toBe(
+      "Last today at 06:10: Stopped. 2 thoughts filed. 3 notes wait in the inbox.",
+    );
     expect(reviewOutcome(review({ outcome: { at, title: "Evening review", body: "Nothing waited in the inbox." } }), now)).toBe("Last today at 06:10: Nothing waited in the inbox.");
     expect(reviewOutcome(review({ outcome: { at, title: "Evening review: 2 thoughts filed", body: "Claude Code sorted today's inbox." } }), now)).toBe(
       "Last today at 06:10: 2 thoughts filed. Claude Code sorted today's inbox.",

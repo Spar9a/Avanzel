@@ -13,6 +13,8 @@ import {
   kindLine,
   lastRunLine,
   plainCause,
+  REVIEW_NOT_STOPPED,
+  REVIEW_STOP,
   reviewNotStarted,
   scheduleParts,
   scheduleText,
@@ -218,6 +220,8 @@ interface ReviewProps {
   /** Save, in the editor: `beforeClose` runs just before a save that worked closes it. */
   onSave(beforeClose: () => void): void;
   onRun(): void;
+  /** Stop, in Run now's place while the review waits or runs. */
+  onStop(): void;
   /** Edit: the editor opens, from the review as stored. */
   onEdit(): void;
   /** Cancel: the editor closes, and what it held is dropped. */
@@ -226,10 +230,10 @@ interface ReviewProps {
 
 /**
  * One review: a group named for it, so VoiceOver says whose Run now it is and tests find each review's controls by it.
- * Its switch, then when it runs and when it last ran, with Run now and Edit; while it is edited, its editor in Edit's
+ * Its switch, then when it runs and when it last ran, with Run now (Stop, while it runs) and Edit; while it is edited, its editor in Edit's
  * place; and under the group, why its last save failed.
  */
-function Review({ task, now, harnesses, draft, saving, failure, onDraft, onSwitch, onSave, onRun, onEdit, onCancel }: ReviewProps): ReactNode {
+function Review({ task, now, harnesses, draft, saving, failure, onDraft, onSwitch, onSave, onRun, onStop, onEdit, onCancel }: ReviewProps): ReactNode {
   const group = useRef<HTMLDivElement>(null);
   const toggle = () => group.current?.querySelector<HTMLElement>('[role="switch"]');
   // The switch is disabled while its save is on its way, and a disabled control drops the keyboard focus. If the switch
@@ -265,7 +269,11 @@ function Review({ task, now, harnesses, draft, saving, failure, onDraft, onSwitc
             }}
           />
           <GroupRow label={whenLine(task.schedule)} description={lastRunLine(task, now)}>
-            <Button size="small" variant="secondary" busy={task.running} onClick={onRun}>Run now</Button>
+            {task.running ? (
+              <Button size="small" variant="secondary" icon="stop" busy={task.stopping} onClick={onStop}>{REVIEW_STOP}</Button>
+            ) : (
+              <Button size="small" variant="secondary" onClick={onRun}>Run now</Button>
+            )}
             {!editing && (
               <Button
                 size="small"
@@ -372,6 +380,7 @@ export function Reviews(props: PaneProps & { edits: ReviewEdits }): ReactNode {
           onSwitch={(enabled) => void save(task, { enabled })}
           onSave={(beforeClose) => void saveDraft(task, beforeClose)}
           onRun={() => attemptChange(props, () => api.runTask(task.id), reviewNotStarted(task.name))}
+          onStop={() => attemptChange(props, () => api.stopReviews(task.id), REVIEW_NOT_STOPPED)}
           // One editor is open at a time: Edit opens this one from the review as stored, and drops any other's draft.
           onEdit={() => {
             clearFailure(task.id);

@@ -648,6 +648,8 @@ export interface TaskInfo {
   lastRun: string | null;
   nextRun: string | null;
   running: boolean;
+  /** Stopped, while its run hasn't ended yet. */
+  stopping: boolean;
 }
 
 /** A file in tasks/ that can't be used as a shadow task, and why. */
@@ -1480,6 +1482,8 @@ export interface AvanzelBridge {
     downloadModel(): Promise<SettingsSnapshot>;
     saveTask(task: Pick<TaskInfo, "id" | "name" | "schedule" | "agent" | "enabled" | "instructions">): Promise<SettingsSnapshot>;
     runTask(id: string): Promise<SettingsSnapshot>;
+    /** Stop, on the review `id`, or on every one that waits or runs (null): what it filed stays, and the rest waits in the inbox. */
+    stopReviews(id: string | null): Promise<SettingsSnapshot>;
     /**
      * Starts the free checks of installed agents not checked yet in this app run, which never ask the model; their
      * results arrive through onChanged.
@@ -1765,6 +1769,8 @@ export interface PanelReview {
   /** ISO: when it last began. */
   lastRun: string | null;
   running: boolean;
+  /** Stopped (`act("review-stop:<id>")`, or `act("reviews-stop")` for every one), while its run hasn't ended yet. */
+  stopping: boolean;
   /** "Filing 2 of 5", while an evening review runs. */
   progress: string | null;
   /** How its last run in this app run ended, as its notification said it. */

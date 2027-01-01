@@ -67,6 +67,25 @@ export function undoneNote(review: { schedule: string; enabled: boolean } | null
   return when === "" ? "Your words are back in the inbox for the evening review." : `Your words are back in the inbox for the evening review ${when}.`;
 }
 
+/** How Library's line on a review begins once the person has stopped it ("Last today at 21:05: Stopped. 3 thoughts filed."). */
+export const REVIEW_STOPPED = "Stopped";
+
+/**
+ * How an evening review the person stopped ended: what it filed first, and how many notes are `waiting` in the inbox. The note it was on
+ * is in `outcomes` only when what its run left couldn't be taken back (`OwnerStop`), as the last one, and then that is said too.
+ */
+export function eveningStopped(outcomes: readonly { ok: boolean; commit: string | null; changes: { empty: boolean } }[], waiting: number): string {
+  const filed = outcomes.filter((outcome) => outcome.ok).length;
+  const last = outcomes.at(-1);
+  return [
+    filed === 0 ? "Nothing was filed." : `${filed} ${filed === 1 ? "thought" : "thoughts"} filed.`,
+    last && !last.ok && (last.commit !== null || !last.changes.empty) ? "What it had changed for the last note stays in your library." : "",
+    waiting === 0 ? "" : `${waiting} ${waiting === 1 ? "note waits" : "notes wait"} in the inbox.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function dueTasks(
   tasks: SchedulableTask[],
   lastRuns: Record<string, string>,
