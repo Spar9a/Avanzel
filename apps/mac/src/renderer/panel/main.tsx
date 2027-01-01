@@ -1529,12 +1529,13 @@ function UpdateReady({ update, reviews }: { update: PanelSnapshot["update"]; rev
         <Text variant="footnote" tone="secondary">{updateReadyState(status)}</Text>
       </div>
       {status.waitingFor !== null ? (
-        <Row gap={8}>
+        // Each in the foot's own row, where the line gives way to them: a row of their own would be squeezed, and run past the panel's edge.
+        <>
           <Button size="small" variant="quiet" onClick={() => act("cancel-restart-to-update")}>{UPDATE_NOT_NOW}</Button>
           {status.waitingFor === "review" && (
             <Button size="small" variant="secondary" icon="stop" busy={reviewsStopping(reviews)} onClick={() => act("reviews-stop")}>{REVIEW_STOP_FOR_UPDATE}</Button>
           )}
-        </Row>
+        </>
       ) : (
         <Button size="small" variant="secondary" busy={status.restarting} onClick={() => act("restart-to-update")}>
           Restart to update
